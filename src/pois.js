@@ -46,9 +46,9 @@ export function createPOIs(scene, { interact, audio } = {}) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2, r = 3.2;
       const mx = X + Math.cos(a) * r, mz = Z + Math.sin(a) * r;
-      cyl(0.09, 0.13, 0.5, M.straw, mx, y + 0.25, mz, 6);
+      cyl(0.09, 0.13, 0.5, M.straw, mx, g(mx,mz) + 0.25, mz, 6);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
-      add(cap, mx, y + 0.48, mz);
+      add(cap, mx, g(mx,mz) + 0.48, mz);
     }
     dynamics.push({ update: (dt, t, night) => { capMat.emissiveIntensity = night * (0.9 + Math.sin(t * 2.2) * 0.3); } });
   }
@@ -156,16 +156,6 @@ export function createPOIs(scene, { interact, audio } = {}) {
     for (const [fx, fz] of [[1.5, 0.8], [-1.2, 1.4], [0.6, -1.2], [-0.8, -0.9]]) {
       cyl(0.05, 0.05, 0.9, M.straw, X + fx, y + 0.45, Z + fz, 4);
     }
-  }
-
-  // 10 ── Fisherman's dock at the pond (-142, 24)
-  {
-    const X = -142, Z = 24, y = 0;
-    box(1.4, 0.12, 5.0, M.plank, X - 1, y + 0.35, Z, Math.PI / 2 + 0.3);
-    cyl(0.1, 0.1, 0.8, M.wood, X - 3.2, y + 0.3, Z + 0.6, 5);
-    cyl(0.1, 0.1, 0.8, M.wood, X - 3.0, y + 0.3, Z - 0.8, 5);
-    const rod = cyl(0.03, 0.03, 2.2, M.wood, X - 3.0, y + 0.9, Z, 4);
-    rod.rotation.z = 0.7;
   }
 
   // 11 ── Hunter's watchtower (350, 450)

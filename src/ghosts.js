@@ -1,3 +1,4 @@
+import { resolveMove } from './collision.js';
 import { buildHumanoid, animateAvatar, makeNameLabel } from './humanoid.js';
 import { groundY } from './zones.js';
 
@@ -17,7 +18,7 @@ const ROSTER = [
 // Flat, interesting places to wander between
 const REGIONS = [
   { x0: -50,  x1:  50,  z0: -55,  z1:  55 },   // main clearing
-  { x0: -20,  x1:  20,  z0: -175, z1: -60 },   // spawn approach path
+  { x0: -20,  x1:  20,  z0: -120, z1: -60 },   // spawn approach path
   { x0: -180, x1: -140, z0:   5,  z1:  38 },   // pond
   { x0: -500, x1: -440, z0: 560,  z1: 615 },   // beach / volleyball
 ];
@@ -39,6 +40,7 @@ export function createGhosts(scene, { applyEmote } = {}) {
     const region = i % REGIONS.length;
     const start  = pickTarget(region);
     mesh.position.set(start.x, groundY(start.x, start.z), start.z);
+    mesh.visible = false;
     scene.add(mesh);
     return {
       ...def, mesh, region,
@@ -49,9 +51,10 @@ export function createGhosts(scene, { applyEmote } = {}) {
     };
   });
 
-  function update(dt) {
+  function update(dt, player) {
     for (const g of ghosts) {
       const m = g.mesh;
+      m.visible = !player || m.position.distanceToSquared(player)<115*115;
       let moving = false;
 
       if (g.wait > 0) {
@@ -75,8 +78,10 @@ export function createGhosts(scene, { applyEmote } = {}) {
           while (diff >  Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           m.rotation.y += diff * Math.min(6 * dt, 1);
-          m.position.x += Math.sin(m.rotation.y) * g.speed * dt;
-          m.position.z += Math.cos(m.rotation.y) * g.speed * dt;
+          const next = resolveMove(m.position.x,m.position.z,m.position.x + Math.sin(m.rotation.y)*g.speed*dt,
+            m.position.z + Math.cos(m.rotation.y)*g.speed*dt, m.position.y);
+          if (next.x===m.position.x && next.z===m.position.z) g.target=pickTarget(g.region);
+          m.position.x=next.x; m.position.z=next.z;
           // Playful random hop
           if (g.vy === 0 && Math.random() < dt * 0.08) g.vy = JUMP_VEL;
         }
@@ -92,7 +97,7 @@ export function createGhosts(scene, { applyEmote } = {}) {
         m.position.y = ground;
       }
 
-      animateAvatar(m, dt, moving);
+      if (m.visible) animateAvatar(m, dt, moving);
 
       if (g.emote && applyEmote) {
         g.emote.t += dt;

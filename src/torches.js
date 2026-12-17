@@ -1,3 +1,4 @@
+import { groundY } from './zones.js';
 import * as THREE from 'three';
 
 // ── Torch placement ───────────────────────────────────────────────────────────
@@ -88,7 +89,7 @@ function buildTorch(scene, x, gy, z) {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 export function createTorches(scene) {
-  const torches = POSITIONS.map(({ x, z, gy }) => buildTorch(scene, x, gy, z));
+  const torches = POSITIONS.map(({ x, z }) => buildTorch(scene, x, groundY(x,z), z));
 
   function update(nowSec, dayFactor) {
     const nightFactor = 1 - dayFactor;
@@ -101,7 +102,7 @@ export function createTorches(scene) {
         + Math.sin((nowSec + off) * 13.7) * 0.09;
 
       // Light: off during full day, gradually brightens as night falls
-      t.light.intensity = nightFactor * 1.6 * flicker;
+      t.light.intensity = nightFactor * 6.5 * flicker;
 
       // Flames: always slightly present, grow brighter and more active at night
       const fs = (0.25 + nightFactor * 0.75) * flicker;

@@ -1,17 +1,18 @@
+import { drawPaths } from './paths.js';
 import { save, load } from './persistence.js';
 import { registerPanel } from './menus.js';
 import { clusterMarkers } from './map-clusters.js';
-import { OCEAN } from './world.config.js';
+import { OCEAN, WRECK, CHART_LIMIT as EXTENT } from './world.config.js';
 
 // The island map (M) — a hand-drawn-style canvas chart. Geography is always
 // inked (any islander could sketch the coastline), but location markers only
 // appear once you have stood there: exploration fills in the chart.
 
 const POIS = [
-  { id: 'spawn',    x: 0,    z: -165, icon: '🏕', label: 'Spawn Ring',      pre: true },
+  { id: 'spawn',    x: 0,    z: -165, icon: '🏕', label: 'Warden’s Gate',      pre: true },
   { id: 'board',    x: 10,   z: -152, icon: '📜', label: 'Notice Board',    pre: true },
   { id: 'gate',     x: 0,    z: -130, icon: '🌀', label: 'Warp Gate' },
-  { id: 'campus',   x: 0,    z: 0,    icon: '🏛', label: 'Glass Hall' },
+  { id: 'campus',   x: 0,    z: 0,    icon: '🏛', label: 'OpenText Campus' },
   { id: 'pond',     x: -160, z: 20,   icon: '💧', label: 'The Pond' },
   { id: 'cave',     x: 160,  z: -20,  icon: '⛰', label: 'Hollow Hill' },
   { id: 'stones',   x: 148,  z: -20,  icon: '🎵', label: 'Singing Stones' },
@@ -23,7 +24,7 @@ const POIS = [
   { id: 'fire',     x: -465, z: 578,  icon: '🔥', label: 'Campfire' },
   { id: 'court',    x: -457, z: 597,  icon: '🏐', label: 'Volleyball' },
   { id: 'race',     x: 8,    z: -136, icon: '🏁', label: 'Meadow Circuit' },
-  { id: 'wreck',    x: -440, z: 620,  icon: '⚓', label: 'Shipwreck' },
+  { id: 'wreck',    ...WRECK,  icon: '⚓', label: 'Shipwreck' },
   { id: 'seacave',  x: -560, z: 700,  icon: '🕳', label: 'Sea Cave' },
   { id: 'volcano',  x: -700, z: 900,  icon: '🌋', label: 'Ember Isle' },
   { id: 'castle',   x: -120, z: -520, icon: '🏰', label: 'Northkeep Castle' },
@@ -31,7 +32,6 @@ const POIS = [
   { id: 'sunken',   x: -560, z: 780,  icon: '⛲', label: 'Sunken Ruins' },
 ];
 
-const EXTENT = 1000;   // world units mapped edge-to-edge (covers Ember Isle)
 
 export function createMap({ playerPosition, getState, isMobile }) {
   const found = new Set(load('map:found', POIS.filter(p => p.pre).map(p => p.id)));
@@ -115,6 +115,7 @@ export function createMap({ playerPosition, getState, isMobile }) {
     circle(0, 0, 62,  'rgba(180,208,120,0.8)');    // clearing
     circle(350, -650, 220, 'rgba(238,244,252,0.85)'); // icy
     circle(650, 150, 180, 'rgba(200,180,140,0.85)');  // ruins
+    drawPaths(ctx,mx,mz,'rgba(114,77,39,.63)',1.7);
     circle(-160, 20, 22, '#5D8FB8');                  // pond
     circle(-700, 900, 58, '#5A4A45');                 // Ember Isle
     circle(-700, 900, 12, '#D85A2A');                 // crater
@@ -140,7 +141,7 @@ export function createMap({ playerPosition, getState, isMobile }) {
     const ry = getState().ry + Math.PI;   // forward is −Z in world space
     ctx.save();
     ctx.translate(px, pz);
-    ctx.rotate(-ry);
+    ctx.rotate(Math.PI-ry);
     ctx.fillStyle = '#C83A3A';
     ctx.beginPath();
     ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(-6, 7);

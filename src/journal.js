@@ -1,3 +1,4 @@
+import { lanternState, lanternHint } from './lanterns.js';
 import { menus, registerPanel } from './menus.js';
 import { save, load } from './persistence.js';
 import { progress } from './progress.js';
@@ -28,6 +29,7 @@ const BEGINNINGS = [
   { label: 'Dive to the Sunken Ruins', done: () => load('dive:found', false) },
   { label: 'Claim a homestead in the Hamlet', done: () => !!load('home:mine', null) },
   { label: 'Wake the ley network at the standing stones', done: () => load('ley:awake', false) },
+  { label: 'Light the three Warden lanterns', done: () => lanternState().size === 3 },
 ];
 
 export function createJournal({ tasks, treasure, getEventSummary = () => '' }) {
@@ -145,7 +147,8 @@ export function createJournal({ tasks, treasure, getEventSummary = () => '' }) {
   function beginningsTab() {
     const done = BEGINNINGS.filter(b => b.done()).length;
     let h = head(`Beginnings — ${done} / ${BEGINNINGS.length}`);
-    h += `<div style="font-size:12px;opacity:0.7;margin-bottom:6px">Things worth trying. No rush — the island keeps.</div>`;
+    h += head('The lantern walk  ·  ' + lanternState().size + ' / 3');
+    h += '<p style="margin-bottom:14px">' + lanternHint() + '</p>';
     h += `<div style="font-size:13px;line-height:2">` + BEGINNINGS.map(b => {
       const d = b.done();
       return `<div style="color:${d ? '#8FD158' : '#D8CDB4'}">${d ? '✅' : '⬜'} ${b.label}</div>`;

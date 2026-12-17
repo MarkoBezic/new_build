@@ -1,132 +1,153 @@
 import * as THREE from 'three';
-import { LANDMARKS } from './world.config.js';
+import { mulberry32 } from './daily.js';
+import { bakeScenery } from './scenery.js';
+import { addStructure } from './collision.js';
+import { currentSeason } from './seasons.js';
+import { WATER_Y, pondPoint } from './pond.js';
 
-// ════════════════════════════════════════════════════════════════════════════
-//  HELPER
-// ════════════════════════════════════════════════════════════════════════════
-function box(parent, w, h, d, mat, cx, cy, cz) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(cx, cy, cz);
-  m.castShadow    = true;
-  m.receiveShadow = true;
-  parent.add(m);
+const rock = new THREE.DodecahedronGeometry(), box = new THREE.BoxGeometry();
+const mats = new Map(), TAU = Math.PI*2;
+function part(group, geo, hex, x,y,z, w,h,d, ry=0) {
+  if (!mats.has(hex)) mats.set(hex,new THREE.MeshLambertMaterial({color:hex}));
+  const m = new THREE.Mesh(geo,mats.get(hex));
+  m.position.set(x,y,z);
+  m.scale.set(w,h,d);
+  m.rotation.y=ry;
+  m.castShadow=m.receiveShadow=true;
+  group.add(m);
+  return m;
 }
 
-function disc(scene, r, color, x, y, z, segs = 32) {
-  const m = new THREE.Mesh(
-    new THREE.CircleGeometry(r, segs),
-    new THREE.MeshLambertMaterial({ color }),
-  );
-  m.rotation.x    = -Math.PI / 2;
-  m.position.set(x, y, z);
-  m.receiveShadow = true;
-  scene.add(m);
+function buildPond(parent) {
+  const g = new THREE.Group(), random = mulberry32(511);
+  const winter = currentSeason()==='winter';
+  g.name='The Pond';
+  parent.add(g);
+  // Depth-coloured shallows share one continuous rim with winter ice.
+  const vertices = [-160,WATER_Y,20], colors = [], indices = [];
+  new THREE.Color(winter?0x7da7bd:0x15546b).toArray(colors);
+  const count=96;
+  for (let j=0;j<3;j++) for (let i=0;i<count;i++) {
+    const [x,z]=pondPoint(i*TAU/count,[.6,.89,1][j]);
+    vertices.push(x,WATER_Y,z);
+    const c=new THREE.Color((winter?[0x93b7cd,0xc1dbe2,0xe3eff0]:[0x267c8b,0x59abaa,0x9fc4a5])[j]);
+    c.multiplyScalar(.95+random()*.1).toArray(colors,colors.length);
+    const a=1+j*count+i, b=1+j*count+(i+1)%count;
+    if (j===0) indices.push(0,b,a);
+    else indices.push(a-count,b,a,a-count,b-count,b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  const water=new THREE.Mesh(geo,new THREE.MeshPhongMaterial({
+    vertexColors:true,shininess:winter?55:110,specular:0xbaddf4,emissive:winter?0x182633:0x032032,
+  }));
+  water.receiveShadow=true;
+  g.add(water);
+  const reed=new THREE.CylinderGeometry(.014,.044,1,4);
+  const leaf=new THREE.CylinderGeometry(1,1,1,9);
+  for(let i=0;i<185;i++) {
+    const a=random()*TAU, [x,z]=pondPoint(a,1+random()*.11);
+    if ((x>-148 && z>21 && z<27) || (x>-154 && z<15 && Math.hypot(x+150,z-12)<2.9) || Math.hypot(x+160,z-34)<2) continue;
+    const s=.23+random()**3*1.25;
+    part(g,rock,i%2 ? 0x777b72:0x9a9382,x,s*.24,z,s,s*.64,s*.87,a);
+    if (i%5!==0) continue;
+    for(let n=0;n<13;n++) {
+      const [rx,rz]=pondPoint(a+.1*random(),.96+.14*random());
+      const h=.37+random()*1.06;
+      part(g,reed,n%2?0x818b42:0x5a742f,rx,h*.5,rz,1,h,1).rotation.x=random()*.44-.22;
+    }
+    if (!winter) for(let n=0;n<4;n++) {
+      const [lx,lz]=pondPoint(a+.17*random(),.73+.21*random());
+      part(g,leaf,0x739747,lx,.16+random()*.014,lz,.31,.017,.23,a);
+      if (n===0) part(g,rock,0xffc6ac,lx,.23,lz,.14,.1,.14);
+    }
+  }
+  // A solid timber pier. Leave the stone-skipping stance at (-145,24) open.
+  for(let i=0;i<19;i++) {
+    part(g,box,i%3?0x926540:0xaa8053,-139.2-i*.48,.285,24,.46,.16,2.55,random()*.016);
+  }
+  for (const side of [-1,1]) {
+    part(g,box,0x513824,-143.5,.18,24+side*.96,9.2,.25,.2);
+    for (const x of [-140,-144,-147.65]) {
+      part(g,leaf,0x513824,x,.36,24+side*1.27,.155,1.33,.155);
+      part(g,leaf,0xb89d70,x,.9,24+side*1.27,.17,.14,.17);
+    }
+  }
+  addStructure({x:-144,z:24,r:13,floors:[{x0:-148.1,x1:-139,z0:22.72,z1:25.28,top:.365}]});
+  bakeScenery(g);
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-//  POND  (west, x ≈ −160)
-// ════════════════════════════════════════════════════════════════════════════
-function buildPond(scene, lm) {
-  const px = lm.x, pz = lm.z;
-
-  // Grassy clearing around water
-  disc(scene, 32, 0x52A040, px, 0.008, pz);
-
-  // Water surface
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(36, 22),
-    new THREE.MeshPhongMaterial({
-      color: 0x1A5276, specular: new THREE.Color(0x5DADE2),
-      shininess: 160, transparent: true, opacity: 0.86,
-    }),
-  );
-  water.rotation.x    = -Math.PI / 2;
-  water.position.set(px, 0.14, pz);
-  water.receiveShadow = true;
-  scene.add(water);
-
-  // Shore rocks
-  const rock = new THREE.MeshLambertMaterial({ color: 0x7A7568 });
-  [
-    [-19, -2, 3.5, 1.6, 2.5],
-    [-16,  6, 2.5, 1.0, 2.0],
-    [ 18,  4, 3.0, 1.3, 2.2],
-    [ 15, -6, 2.5, 0.9, 2.0],
-    [  1,-12, 4.0, 1.5, 2.2],
-    [ -6, 12, 3.2, 1.0, 2.5],
-    [  9, 11, 2.5, 1.2, 1.6],
-    [-12, -9, 2.2, 0.9, 1.8],
-    [ -3, -13, 3.0, 1.1, 2.0],
-  ].forEach(([rx, rz, rw, rh, rd]) =>
-    box(scene, rw, rh, rd, rock, px + rx, rh * 0.5, pz + rz),
-  );
-
-  // Reeds (blocky Minecraft style)
-  const reed = new THREE.MeshLambertMaterial({ color: 0x2D5016 });
-  [[-14, 9], [-12, 11], [11, -10], [13, -12], [-4, -11], [6, 11], [-8, -10], [10, 8]].forEach(
-    ([rx, rz]) => {
-      const h = 1.5 + Math.random() * 1.8;
-      box(scene, 0.28, h, 0.28, reed, px + rx, h * 0.5, pz + rz);
-    },
-  );
+function buildHollowHill(parent) {
+  const g = new THREE.Group(), random=mulberry32(321);
+  g.name='Hollow Hill';
+  parent.add(g);
+  const walls=[], palette=[0x635d60,0x7f776d,0x575662,0x91897a,0x706d66];
+  const colour=()=>palette[Math.floor(random()*palette.length)];
+  function core(x0,x1,z0,z1,y0,y1) {
+    walls.push({x0,x1,z0,z1,y0,y1});
+    part(g,box,0x383641,(x0+x1)*.5,(y0+y1)*.5,(z0+z1)*.5,x1-x0,y1-y0,z1-z0);
+  }
+  // Connected, dark rock shell surrounds a real open chamber. The easterly
+  // face is closed, the western approach stays clear of the five notes.
+  core(154,174,-33,-26,-.8,10);
+  core(154,174,-14,-7,-.8,10);
+  core(171,174,-26,-14,-.8,10);
+  core(154,174,-26,-14,8,11);
+  for (let i=0;i<35;i++) {
+    const x=160+random()*10,z=-29+random()*18;
+    const height=14+random()*11-Math.abs(z+20)*.5;
+    part(g,rock,colour(),x,11,z,5+random()*3,height-10,5+random()*3,random()*TAU);
+  }
+  for (const side of [-1,1]) {
+    for (let i=0;i<14;i++) {
+      const x=154+random()*20, z=-20+side*(10+random()*3);
+      const h=4+random()*9;
+      part(g,rock,colour(),x,h*.41,z,3.6,h*.76,3.8,random()*TAU);
+      part(g,rock,0x637543,x,h*1.01,z,2.9,h*.2,3.2,random()*TAU);
+    }
+    for(let j=0;j<24;j++){
+      const x=154+random()*17, z=-20+side*6.65;
+      part(g,rock,colour(),x,random()*7,z,2.7,3.3,1.1+random()*1.5,random()*.22);
+    }
+    for (let i=0;i<10;i++) {
+      const s=.48+random()*.8;
+      part(g,rock,colour(),151+random()*7,s*.32,-20+side*(12+random()*6),s*2,s,s*1.4,random());
+    }
+  }
+  for(let i=0;i<19;i++) {
+    const a=i*Math.PI/18, x=154.5+random();
+    part(g,rock,colour(),x,Math.sin(a)*8.4,-20+Math.cos(a)*7.35,2.65,2+random(),2.3,a);
+  }
+  for(let i=0;i<35;i++) {
+    const tall=1+random()*2.7;
+    part(g,new THREE.ConeGeometry(.36+random()*.6,tall,5),0x544e56,155+random()*15,8-tall*.35,-25+random()*10,1,1,1).rotation.x=Math.PI;
+  }
+  for (let i=0;i<42;i++) {
+    const a=random()*TAU, x=170+Math.cos(a)*1.7, z=-20+Math.sin(a)*7;
+    part(g,rock,colour(),x,random()*10,z,2.4,2.5,2.1,a);
+  }
+  const crystals = new THREE.MeshBasicMaterial({color:0x97efff});
+  for (const [x,z] of [[157,-24],[161,-16],[167,-21],[169,-19],[165,-23]]) {
+    for(let i=0;i<5;i++) {
+      const m=new THREE.Mesh(new THREE.OctahedronGeometry(.31),crystals);
+      m.scale.y=2+random()*5;
+      m.position.set(x+random(),.44,z+random());
+      m.rotation.z=random()-.5;
+      g.add(m);
+    }
+    const light=new THREE.PointLight(0x56bdff,10,9);
+    light.position.set(x,1.85,z);
+    g.add(light);
+  }
+  addStructure({x:164,z:-20,r:32,walls});
+  bakeScenery(g);
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-//  ROCK FORMATION + CAVE  (east, x ≈ +160)
-//  Cave entrance faces west (−X), toward the clearing.
-// ════════════════════════════════════════════════════════════════════════════
-function buildRockCave(scene, lm) {
-  const cx = lm.x, cz = lm.z;
-
-  const rock  = new THREE.MeshLambertMaterial({ color: 0x6A6258 });
-  const dark  = new THREE.MeshLambertMaterial({ color: 0x484038 });
-  const void_ = new THREE.MeshLambertMaterial({ color: 0x060606 });
-
-  // Rocky ground clearing
-  disc(scene, 34, 0x3C3830, cx, 0.009, cz, 24);
-
-  // ── Cliff mass ──────────────────────────────────────────────────────────
-  box(scene, 16, 14, 28, rock, cx + 6,  7,  cz);    // central cliff
-  box(scene, 10, 10, 20, dark, cx + 4, 16,  cz);    // upper tier
-  box(scene,  8,  6, 14, rock, cx + 2, 24,  cz);    // peak cap
-
-  // ── Cave entrance walls + lintel ────────────────────────────────────────
-  box(scene,  6,  9,  6, dark, cx - 1, 4.5, cz - 9);   // south pillar
-  box(scene,  6,  9,  6, dark, cx - 1, 4.5, cz + 9);   // north pillar
-  box(scene,  6,  5, 20, dark, cx - 1, 11.5, cz);       // lintel slab
-  // Cave void (near-black, creates illusion of depth)
-  box(scene, 14,  8, 12, void_, cx + 5, 4,   cz);
-
-  // ── Side boulder stacks ─────────────────────────────────────────────────
-  box(scene,  7,  7,  8, dark, cx + 2, 3.5, cz - 15);
-  box(scene,  5,  4,  5, rock, cx + 4, 7,   cz - 13);
-  box(scene,  8,  6,  7, dark, cx + 2, 3,   cz + 15);
-  box(scene,  5,  4,  5, rock, cx + 3, 7,   cz + 13);
-
-  // ── Foreground scattered rocks ──────────────────────────────────────────
-  box(scene, 5, 2.5, 4, rock, cx -  8, 1.25, cz +  3);
-  box(scene, 4, 3.0, 3, dark, cx - 10, 1.5,  cz -  5);
-  box(scene, 6, 2.0, 5, rock, cx -  7, 1.0,  cz + 10);
-  box(scene, 3, 2.0, 3, rock, cx -  9, 1.0,  cz - 12);
-  box(scene, 4, 2.5, 4, dark, cx -  5, 1.25, cz - 15);
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-//  REGISTRY — maps landmark keys to their 3D builder functions.
-//  To add a landmark: add its data to world.config.js, add its builder here.
-// ════════════════════════════════════════════════════════════════════════════
-const BUILDERS = {
-  pond: buildPond,
-  cave: buildRockCave,
-};
 
 export function buildLandmarks() {
-  const group = new THREE.Group();
-  for (const [key, lm] of Object.entries(LANDMARKS)) {
-    const lmGroup = new THREE.Group();
-    lmGroup.name = key;
-    BUILDERS[key]?.(lmGroup, lm);
-    group.add(lmGroup);
-  }
+  const group=new THREE.Group();
+  buildPond(group);
+  buildHollowHill(group);
   return group;
 }

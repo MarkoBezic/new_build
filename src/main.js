@@ -1,3 +1,6 @@
+import { createLanterns } from './lanterns.js';
+import { bakeScenery, localLighting } from './scenery.js';
+import { buildTrailhead } from './trailhead.js';
 import { menus, configureMenus, registerPanel, resumeGame } from './menus.js';
 import * as THREE from 'three';
 import { buildWorld }      from './world.js';
@@ -67,10 +70,6 @@ import { createPlinko }   from './plinko.js';
 import { createMap }      from './map.js';
 import { createJournal }  from './journal.js';
 import { bus }            from './bus.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass }     from 'three/addons/postprocessing/RenderPass.js';
-import { OutlinePass }    from 'three/addons/postprocessing/OutlinePass.js';
-import { OutputPass }     from 'three/addons/postprocessing/OutputPass.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Renderer
@@ -98,7 +97,8 @@ scene.background = new THREE.Color(ATMOSPHERE.skyColor);
 scene.fog        = new THREE.FogExp2(ATMOSPHERE.fogColor, ATMOSPHERE.fogDensity);
 
 // ── Day / Night palette (pre-allocated — reused every frame) ─────────────────
-const _C_NIGHT_FOG = new THREE.Color(0x444A56);
+const moon = new THREE.Vector3();
+const _C_NIGHT_FOG = new THREE.Color(0x40577a);
 const _C_DAY_FOG   = new THREE.Color(ATMOSPHERE.fogColor);
 const _C_DAWN_SUN  = new THREE.Color(0xFF6020);
 const _C_DAY_SUN   = new THREE.Color(0xFFF8E0);
@@ -166,7 +166,7 @@ camera.lookAt(0, SPAWN.y, 0);
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Sky / ground hemisphere — gives the underside of canopies a warm earth bounce
-const hemi = new THREE.HemisphereLight(0xB8D8F0, 0x304820, 0.75);
+const hemi = new THREE.HemisphereLight(0xc7e3ff, 0x76634e, 0.75);
 scene.add(hemi);
 
 // Primary sun — high noon, slightly NW
@@ -175,13 +175,14 @@ sun.position.set(70, 120, 80);
 sun.castShadow              = true;
 sun.shadow.mapSize.width    = isMobile ? 1024 : 2048;   // 4096 was ~4× the GPU cost for no visible gain at this frustum size
 sun.shadow.mapSize.height   = isMobile ? 1024 : 2048;
-sun.shadow.camera.left      = -95;
-sun.shadow.camera.right     =  95;
-sun.shadow.camera.top       =  95;
-sun.shadow.camera.bottom    = -95;
+sun.shadow.camera.left      = -57;
+sun.shadow.camera.right     =  57;
+sun.shadow.camera.top       =  57;
+sun.shadow.camera.bottom    = -57;
 sun.shadow.camera.near      =  1;
 sun.shadow.camera.far       =  380;
-sun.shadow.bias             = -0.0004;
+sun.shadow.bias             = -0.00018;
+sun.shadow.normalBias       = .045;
 sun.target.position.set(0, 0, 0);
 scene.add(sun);
 scene.add(sun.target);
@@ -192,63 +193,28 @@ fill.position.set(-60, 50, -60);
 scene.add(fill);
 
 // Lobby fill — warms the NPC inside the building
-const lobbyLight = new THREE.PointLight(0xFFF8F0, 2.5, 22);
-lobbyLight.position.set(0, 5, -8);
+const lobbyLight = new THREE.PointLight(0xffdfb1, 42, 22);
+lobbyLight.position.set(0, 3.6, -8);
 scene.add(lobbyLight);
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  World geometry
 // ─────────────────────────────────────────────────────────────────────────────
 const entities = new EntityManager(scene);
-entities.add('world',    buildWorld());
-entities.add('building', buildBuilding());
+const world = entities.add('world', buildWorld());
+entities.add('building', bakeScenery(buildBuilding()));
 const { group: siteGroup, carObstacles } = buildSite();
-entities.add('site',     siteGroup);
+entities.add('site', bakeScenery(siteGroup));
 entities.add('landmarks', buildLandmarks());
-entities.add('beachCourt', buildBeachVolleyballCourt());
+entities.add('beachCourt', bakeScenery(buildBeachVolleyballCourt()));
 
 // ── Atmosphere, ocean, crystals, biomes ─────────────────────────────────────
 const sky      = createSky(scene);
 const water    = createWater(scene);
-const crystals = createCrystals(scene);
+const crystals = createCrystals(scene, world.userData.paths);
 const biomes   = createBiomes(scene);
 
-// ── Spawn ground marker ─────────────────────────────────────────────────────
-const _spawnMat = (color, opacity, ring) => new THREE.MeshBasicMaterial({
-  color, transparent: true, opacity, depthWrite: false,
-  side: ring ? THREE.DoubleSide : THREE.FrontSide,
-  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-});
-const spawnDisc = new THREE.Mesh(new THREE.CircleGeometry(8, 48),  _spawnMat(0x8FD158, 0.38, false));
-const spawnRing = new THREE.Mesh(new THREE.RingGeometry(9, 10.5, 48), _spawnMat(0xC2F075, 0.70, true));
-spawnDisc.rotation.x = spawnRing.rotation.x = -Math.PI / 2;
-spawnDisc.position.set(SPAWN.x, 0.01, SPAWN.z);
-spawnRing.position.set(SPAWN.x, 0.01, SPAWN.z);
-scene.add(spawnDisc, spawnRing);
-
-// ── Compass labels around spawn circle ─────────────────────────────────────
-function makeCompassSprite(letter) {
-  const isN = letter === 'N';
-  const size = isN ? 96 : 72;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const cx = c.getContext('2d');
-  cx.font = `bold ${isN ? 60 : 44}px Arial, sans-serif`;
-  cx.fillStyle = isN ? '#D4FF90' : '#9ED462';
-  cx.textAlign = 'center';
-  cx.textBaseline = 'middle';
-  cx.fillText(letter, size / 2, size / 2);
-  const tex = new THREE.CanvasTexture(c);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.scale.set(isN ? 2.2 : 1.5, isN ? 2.2 : 1.5, 1);
-  return sp;
-}
-const _CR = 13;  // just outside the 10.5 outer ring
-[['N', 0, -_CR], ['S', 0, _CR], ['E', _CR, 0], ['W', -_CR, 0]].forEach(([letter, dx, dz]) => {
-  const sp = makeCompassSprite(letter);
-  sp.position.set(SPAWN.x + dx, 1.0, SPAWN.z + dz);
-  scene.add(sp);
-});
+entities.add('trailhead', buildTrailhead());
 
 const geese      = createGeese(scene, carObstacles);
 setBoats([createBoat(scene), ...createDecorativeBoats(scene)]);
@@ -318,35 +284,11 @@ function applyFlame(hex) {
 
 const torches = createTorches(scene);
 
-const { update: npcUpdate, root: npcRoot } = createNPC(scene);
+const { update: npcUpdate } = createNPC(scene);
 let multiplayer = { update() {}, getRemotes() { return []; } };  // replaced after avatar selection
 let myName = '';                                                 // set after avatar selection
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Post-processing (composer needs scene + camera + npcRoot)
-// ─────────────────────────────────────────────────────────────────────────────
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-
-// OutlinePass — desktop only, outlines only the NPC group. It costs extra
-// full-screen render passes, so it is switched off whenever the NPC is far.
-let outlinePass = null;
-if (!isMobile) {
-  outlinePass = new OutlinePass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    scene, camera
-  );
-  outlinePass.visibleEdgeColor.set(0x111111);
-  outlinePass.hiddenEdgeColor.set(0x111111);
-  outlinePass.edgeStrength  = 4.0;
-  outlinePass.edgeThickness = 1.5;
-  outlinePass.edgeGlow      = 0.0;
-  outlinePass.selectedObjects = [npcRoot];
-  composer.addPass(outlinePass);
-}
-composer.addPass(new OutputPass());
-
-// Keep render targets and the canvas at the same resolution on every preset.
+// Render in one pass, including in the lobby.
 let graphicsQuality = 'balanced';
 function applyGraphics() {
   const requested = settings.get('graphics');
@@ -354,7 +296,6 @@ function applyGraphics() {
   const cap = graphicsQuality === 'high' ? 2 : graphicsQuality === 'performance' || isMobile ? 1 : 1.5;
   const ratio = Math.min(window.devicePixelRatio || 1, cap);
   renderer.setPixelRatio(ratio);
-  composer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = graphicsQuality !== 'performance';
   renderer.shadowMap.needsUpdate = true;
 }
@@ -365,6 +306,7 @@ settings.onChange(key => { if (key === 'graphics') applyGraphics(); });
 //  FPS player
 // ─────────────────────────────────────────────────────────────────────────────
 const { controls, update: updatePlayer, startMobile, setColor, playerPosition, getState, teleport, getAvatar } = createPlayer(scene, camera, renderer.domElement);
+getAvatar().visible = false;
 const portals    = createPortals(scene, playerPosition, (x, z) => { audio.sfx.whoosh(); teleport(x, z); bus.emit('warp'); });
 const ghosts     = createGhosts(scene, { applyEmote: (mesh, id, t) => emotes.applyRemoteEmote(mesh, id, t) });
 const minimap    = createMinimap(camera, () => [...multiplayer.getRemotes(), ...ghosts.getRemotes()]);
@@ -402,6 +344,7 @@ const skyRace     = createRace(scene, { interact, audio, playerPosition, camera,
 createTrail(scene, COURSES.meadow);   // staked marker posts along the circuit
 const gosling     = createGosling(scene, { interact, audio, playerPosition });
 const shells      = createShells(scene, { audio, playerPosition });
+const lanterns    = createLanterns(scene, { interact, audio, shells });
 const shop        = createShop(scene, { interact, audio, shells });
 const island      = createIsland(scene, { interact, audio });
 const skyIsles    = createSkyIslands(scene, { interact, audio, playerPosition });
@@ -679,9 +622,11 @@ overlay.addEventListener('click', e => {
 
 showAvatarPicker(overlay, (color, name) => {
   setColor(color, name);
+  getAvatar().visible = true;
+  renderer.shadowMap.needsUpdate = true;
   myName = name;
   avatarReady = true;                // set before anything that could throw
-  import('./multiplayer.js').then(({ createMultiplayer }) => {
+  if (import.meta.env?.MODE !== 'offline') import('./multiplayer.js').then(({ createMultiplayer }) => {
     multiplayer = createMultiplayer(scene, getState, color, name, {
       hat: wornHat(),
       onRemoteEmote: (mesh, id, elapsed) => emotes.applyRemoteEmote(mesh, id, elapsed),
@@ -730,51 +675,37 @@ function updateDayNight(dt, nowSec) {
   _night   = Math.min(1, Math.max(0, (-sunElev - 0.03) * 5));
   _hourEST = hourEST;
 
-  // Real daylight saturates well before the sun is overhead — full brightness
-  // once the sun is ~a quarter of the way up its arc, ramping only near dawn/dusk.
-  const t = Math.min(1, Math.max(0, sunElev) / 0.25);
-  const dayFactor = _dayFactor = t * t * (3 - 2 * t);
-  // Civil twilight: residual sky light for ~50 min past sunset / before sunrise
-  const twilight = Math.max(0, Math.min(1, 1 + sunElev / 0.3));
+  // Calendar events and night-only rewards use the real solar clock even
+  // when the player opts into daylight for visibility.
+  const daylight = menus.stage === 'entry' || settings.get('daylight');
+  const elevation = daylight ? .56 : sunElev;
+  const t = Math.min(1, Math.max(0, elevation) / .28);
+  const dayFactor = _dayFactor = t*t*(3-2*t);
+  const twilight = Math.max(0, Math.min(1, 1 + elevation/.3));
+  const az = daylight ? 4.18 : (hourEST/24)*Math.PI*2;
+  _sunDir.set(Math.sin(az),elevation*1.35,Math.cos(az)*.8).normalize();
+  const focus = playerPosition;
+  const dir = elevation>0 ? _sunDir : moon.copy(_sunDir).negate();
+  sun.position.copy(focus).addScaledVector(dir,170);
+  sun.target.position.copy(focus);
 
-  // Sun arc: east at sunrise, overhead at noon, west at sunset
-  const az = (hourEST / 24) * Math.PI * 2;
-  _sunDir.set(Math.sin(az) * 120, sunElev * 140, Math.cos(az) * 60).normalize();
-
-  // Sun light + shadow frustum follow the player so shadows work world-wide
-  sun.position.set(
-    playerPosition.x + _sunDir.x * 170,
-    Math.max(_sunDir.y, 0.05) * 170,
-    playerPosition.z + _sunDir.z * 170,
-  );
-  sun.target.position.set(playerPosition.x, 0, playerPosition.z);
-
-  // Weather — seeded per 3-hour block; dims the sun, thickens fog, drives rain
   weather.update(dt, hourEST, dayFactor, camera);
   const wx = weather.current();
-
-  if (sunElev > 0) {
-    // Warm orange at low angle, white at noon
-    sun.color.copy(_C_DAWN_SUN).lerp(_C_DAY_SUN, Math.pow(dayFactor, 0.5));
-    sun.intensity  = dayFactor * 2.2 * wx.sun;
-    sun.castShadow = true;
+  const warmth = Math.min(1,Math.max(0,elevation)*1.36);
+  if (elevation>0) {
+    sun.color.copy(_C_DAWN_SUN).lerp(_C_DAY_SUN,warmth);
+    sun.intensity = dayFactor*2.75*wx.sun;
   } else {
-    sun.intensity  = 0;
-    sun.castShadow = false;
+    sun.color.setHex(0xa1caff);
+    sun.intensity = .76*(1-twilight)*wx.sun;
   }
-
-  // Night floor keeps the world dim-gray but readable, like overcast moonlight
-  const wxAmb = 0.7 + 0.3 * wx.sun;
-  hemi.intensity = (0.28 + twilight * 0.07 + dayFactor * 0.40) * wxAmb;
-  fill.intensity = (0.14 + twilight * 0.04 + dayFactor * 0.22) * wxAmb;
-  scene.fog.density = ATMOSPHERE.fogDensity * wx.fog;
-
-  // Physical sky (Rayleigh/Mie scattering) + stars after dusk
-  const skyMix = Math.max(dayFactor, twilight * 0.18);
-  sky.update(_sunDir, sunElev, nowSec, camera);
-
-  // Fog
-  scene.fog.color.copy(_C_NIGHT_FOG).lerp(_C_DAY_FOG, skyMix);
+  const wxAmb=.8+.2*wx.sun;
+  hemi.intensity = (.49+twilight*.24+dayFactor*.54)*wxAmb;
+  fill.intensity = (.17+twilight*.08+dayFactor*.23)*wxAmb;
+  const fogScale=graphicsQuality==='performance'?1.25:graphicsQuality==='high'?.86:1;
+  scene.fog.density=ATMOSPHERE.fogDensity*wx.fog*fogScale;
+  scene.fog.color.copy(_C_NIGHT_FOG).lerp(_C_DAY_FOG,Math.max(dayFactor,twilight*.27));
+  sky.update(_sunDir,elevation,nowSec,menus.stage==='entry'?entryCamera:camera,1-wx.sun);
 
   // Tiki torches — off in daylight, glow at night
   torches.update(nowSec, dayFactor);
@@ -812,7 +743,7 @@ function updateFeel(dt) {
 
   // Footsteps — cadence follows speed, voice follows the biome underfoot.
   // hSpeed < 40 skips teleport frames; |vSpeed| > 3 means airborne.
-  if (hSpeed > 2 && hSpeed < 40 && Math.abs(vSpeed) <= 3 && !isOnBoat() && !isGliding()) {
+  if (hSpeed > 2 && hSpeed < 40 && Math.abs(vSpeed) <= 3 && !isOnBoat() && !isSwimming() && !isGliding()) {
     _stepAcc += hSpeed * dt;
     if (_stepAcc >= 2.9) {   // stride length in metres
       _stepAcc = 0;
@@ -865,7 +796,9 @@ function animate() {
     _prevVY = 0; _stepAcc = 0;
     if (now - lastMenuRender >= 250) {
       lastMenuRender = now;
-      renderer.render(scene, camera);
+      const view = menus.stage === 'entry' ? entryCamera : camera;
+      prepareView(view, now/1000);
+      renderer.render(scene, view);
       photo.afterRender();
     }
     return;
@@ -878,8 +811,8 @@ function animate() {
     _shadowElapsed = 0;
   }
 
-  updateDayNight(dt, now / 1000);
   updatePlayer(dt);
+  updateDayNight(dt, now / 1000);
   fishing.update(dt, playerPosition, getState().ry, isOnBoat());
   fishing.showMobileBtn(isOnBoat());
   secrets.update(dt, playerPosition, isOnBoat());
@@ -889,10 +822,10 @@ function animate() {
   geese.update(dt, playerPosition);
   npcUpdate(dt, playerPosition);
   portals.update(dt);
-  ghosts.update(dt);
+  ghosts.update(dt,playerPosition);
   biomes.update(dt, playerPosition, now / 1000);
   crystals.update(now / 1000);
-  water.update(now / 1000, _sunDir, scene.fog, _dayFactor);
+  lanterns.update(settings.get("reducedMotion") ? 0 : now/1000);
   interact.update(dt);
   updateBoats(now / 1000);
   glider.update(now / 1000);
@@ -915,17 +848,13 @@ function animate() {
   leylines.update(dt, now / 1000);
   wardensGame.update(dt);
   diving.update(dt);
+  water.update(now / 1000, _sunDir, scene.fog, _dayFactor, isSwimming());
   whispers.update(dt);
   homestead.update();
   rampartRace.update(dt, now / 1000);
   skyRace.update(dt, now / 1000);
   plinko.update(dt, now / 1000);
   islandMap.update(dt);
-  if (outlinePass) {
-    outlinePass.enabled = graphicsQuality !== 'performance' &&
-      Math.hypot(playerPosition.x - npcRoot.position.x,
-                 playerPosition.z - npcRoot.position.z) < 60;
-  }
   _fishCond.night = _night;
   _fishCond.rain  = weather.current().rain;
   fishing.setConditions(_fishCond);
@@ -956,9 +885,30 @@ function animate() {
   }
 
   minimap.update();
-  if (outlinePass?.enabled) composer.render();
-  else renderer.render(scene, camera);
+  prepareView(camera, now/1000);
+  renderer.render(scene, camera);
   photo.afterRender();   // must run while the frame buffer is fresh
+}
+
+// Title composition uses a separate lens so entering never moves the player.
+const entryCamera = new THREE.PerspectiveCamera(49, camera.aspect, .1, camera.far);
+function frameEntrance() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const narrow = w <= 680;
+  entryCamera.position.set(narrow ? .9 : 3.8, 2.7, narrow ? -174.5 : -164.6);
+  entryCamera.lookAt(0, 3.5, -150);
+  entryCamera.setViewOffset(w,h,narrow ? 0 : -.185*w,narrow ? .245*h : 0,w,h);
+}
+frameEntrance();
+const lightView = localLighting(scene);
+function prepareView(view, time=0) {
+  const range = Math.min(440, Math.max(isSwimming() ? 105 : 240, 2.38 / scene.fog.density));
+  if (Math.abs(view.far-range)>2) {
+    view.far=range;
+    view.updateProjectionMatrix();
+  }
+  world.userData.updateView(view.position,graphicsQuality,range,settings.get('reducedMotion')?0:time);
+  lightView(view.position);
 }
 
 updateDayNight(0, performance.now() / 1000);
@@ -973,6 +923,6 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  composer.setSize(w, h);
+  frameEntrance();
   applyGraphics();
 });

@@ -3,6 +3,7 @@
 
 // ── World geometry ────────────────────────────────────────────────────────────
 export const CLEARING_R = 62;    // radius of the open meadow
+export const CHART_LIMIT = 1000;  // outer edge of the playable map on either axis
 export const WORLD_R    = 920;   // forest outer radius (doubled)
 
 // ── Biome zones ───────────────────────────────────────────────────────────────
@@ -31,9 +32,9 @@ export const LANDMARKS = {
 // ── Atmosphere ────────────────────────────────────────────────────────────────
 export const ATMOSPHERE = {
   skyColor:     0x8ABFDE,
-  fogColor:     0x5A7A48,
-  fogDensity:   0.006,    // reduced — bigger world needs more visibility
-  drawDistance: 1400,
+  fogColor:     0x99bac9,
+  fogDensity:   0.0068,
+  drawDistance: 355,
 };
 
 // ── Ocean (south-west corner, where z − x > coast) ────────────────────────────
@@ -48,3 +49,6 @@ export const OCEAN = {
 
 // ── Player spawn ──────────────────────────────────────────────────────────────
 export const SPAWN = { x: 0, y: 1.75, z: -165 };
+
+// Kept offshore so the hull is reachable by boat.
+export const WRECK = {x: -482, z: 671};

@@ -73,10 +73,13 @@ export function createWeather(scene) {
   // ── State, smoothed toward the current block's targets ─────────────────────
   let stateId  = null;
   const cur    = { sun: 1, fog: 1, rain: 0, wind: 0 };
+  let lastBlock = -1;
   let announced = '';
 
   function update(dt, hourEST, dayFactor, camera) {
-    const id = blockState(Math.floor(hourEST / 3));
+    const block = Math.floor(hourEST / 3);
+    const id = block === lastBlock ? stateId : blockState(block);
+    lastBlock = block;
     if (id !== stateId) {
       // Rain just ended in daylight → rainbow
       if (stateId && STATES[stateId].rain > 0 && STATES[id].rain === 0 && dayFactor > 0.25) {

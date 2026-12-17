@@ -56,7 +56,6 @@ export function createHomestead(scene, { interact, audio, shells, playerPosition
   // ── Materials + shared geometry per kind ────────────────────────────────────
   const MAT = {
     wall:   new THREE.MeshLambertMaterial({ color: 0x9A7648, flatShading: true }),
-    stone:  new THREE.MeshLambertMaterial({ color: 0xB0AA9A, flatShading: true }),
     window: new THREE.MeshLambertMaterial({ color: 0x9A7648, flatShading: true }),
     glass:  new THREE.MeshLambertMaterial({ color: 0xBFE8FF, transparent: true, opacity: 0.45 }),
     door:   new THREE.MeshLambertMaterial({ color: 0x8A6A40, flatShading: true }),
@@ -64,7 +63,6 @@ export function createHomestead(scene, { interact, audio, shells, playerPosition
     roof:   new THREE.MeshLambertMaterial({ color: 0x7A4030, flatShading: true }),
     fence:  new THREE.MeshLambertMaterial({ color: 0x9A7648 }),
     iron:   new THREE.MeshLambertMaterial({ color: 0x3A3A40 }),
-    flame:  new THREE.MeshLambertMaterial({ color: 0xFFD060, emissive: 0xFF9020, emissiveIntensity: 1.2 }),
     green:  new THREE.MeshLambertMaterial({ color: 0x5A8A3A }),
     red:    new THREE.MeshLambertMaterial({ color: 0x9A1F2E }),
     stone:  new THREE.MeshLambertMaterial({ color: 0x8A8578, flatShading: true }),

@@ -10,11 +10,12 @@ import { OCEAN } from './world.config.js';
 // and it extends past the world rim to the horizon.
 export function createWater(scene) {
   const uniforms = {
+    uCoast:      { value: OCEAN.coast },
     uTime:       { value: 0 },
     uSunDir:     { value: new THREE.Vector3(0.3, 0.8, 0.2) },
     uSunColor:   { value: new THREE.Color(0xFFF4D6) },
     uDeep:       { value: new THREE.Color(0x0D3E63) },
-    uShallow:    { value: new THREE.Color(0x2E8FBF) },
+    uShallow:    { value: new THREE.Color(0x259f98) },
     uSky:        { value: new THREE.Color(0xBFE3F2) },
     uDayFactor:  { value: 1 },
     uFogColor:   { value: new THREE.Color(0x5A7A48) },
@@ -23,6 +24,7 @@ export function createWater(scene) {
 
   const mat = new THREE.ShaderMaterial({
     uniforms,
+    side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       uniform float uTime;
       varying vec3  vWorldPos;
@@ -57,6 +59,7 @@ export function createWater(scene) {
       }
     `,
     fragmentShader: /* glsl */`
+      uniform float uCoast, uTime;
       uniform vec3  uSunDir;
       uniform vec3  uSunColor;
       uniform vec3  uDeep;
@@ -71,10 +74,14 @@ export function createWater(scene) {
       varying float vFogDepth;
 
       void main() {
-        vec3 n = normalize(vNormal);
+        float beach = (vWorldPos.z - vWorldPos.x - uCoast) * .7071;
+        float wave = sin(dot(vWorldPos.xz, vec2(.65,1.8)) + uTime*1.6);
+        float crossWave = sin(dot(vWorldPos.xz, vec2(2.1,-1.4)) + uTime*2.3 + wave);
+        float detail = 1. - smoothstep(8.,105.,vFogDepth);
+        vec3 n = normalize(vNormal + .038*detail*vec3(wave,0.,crossWave));
         vec3 v = normalize(cameraPosition - vWorldPos);
 
-        vec3 base = mix(uDeep, uShallow, clamp(vWaveH * 4.5 + 0.5, 0.0, 1.0));
+        vec3 base = mix(uDeep, uShallow, clamp(.12 + .76*(1. - smoothstep(0.,39.,beach)) + vWaveH*1.25,0.,1.));
         float fresnel = pow(1.0 - max(dot(v, n), 0.0), 3.0);
         vec3 col = mix(base, uSky, fresnel * 0.65);
 
@@ -83,29 +90,56 @@ export function createWater(scene) {
         float spec = pow(max(dot(r, v), 0.0), 70.0);
         col += uSunColor * spec * 0.9 * clamp(uSunDir.y * 4.0, 0.0, 1.0);
 
+        // Two broken lines of advancing surf in the shallows.
+        float surf = sin(beach*2.7 + uTime*1.5 + wave*.6 + crossWave*.45);
+        float foam = smoothstep(.58,1.,surf) * (1. - smoothstep(0.,6.,abs(beach)));
+        col = mix(col,vec3(.89,.99,.99),foam*(.44+.21*wave));
+
+        if (!gl_FrontFacing) {
+          // Looking up from the city, a pool of light ripples overhead.
+          float windowLight = smoothstep(.55,.83,-dot(n,v));
+          col = mix(vec3(.018,.14,.18),vec3(.44,.77,.79),windowLight*.75 + .045*wave);
+        }
+
         // Night dimming
         col *= 0.25 + 0.75 * uDayFactor;
 
         float fogF = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
         col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
 
   // Bake orientation into the geometry so local axes == world axes
-  const geo = new THREE.PlaneGeometry(3200, 1700, 190, 100);
-  geo.rotateX(-Math.PI / 2);
-  geo.rotateY(-Math.PI / 4);   // long axis runs along the shoreline diagonal
+  // Shared wave coordinates keep tile seams continuous. A camera inland
+  // can discard the entire sea, and coastal views submit just the near tiles.
+  const ocean = new THREE.Group();
+  ocean.name = 'Sea';
+  for (let i = -5; i < 5; i++) for (let j = 0; j < 5; j++) {
+    const geo = new THREE.PlaneGeometry(320, 340, 20, 21);
+    geo.rotateX(-Math.PI/2);
+    geo.translate((i+.5)*320, 0, (j+.5)*340);
+    geo.rotateY(-Math.PI/4);
+    ocean.add(new THREE.Mesh(geo,mat));
+  }
+  const offset = OCEAN.coast / 2 - 4;
+  ocean.position.set(-offset, .12, offset);
+  scene.add(ocean);
 
-  const mesh = new THREE.Mesh(geo, mat);
-  // Shoreline midpoint is (−coast/2, +coast/2); push the plane seaward along
-  // the diagonal's normal (−1,1)/√2 by half its width.
-  const off = 1700 / 2 / Math.SQRT2 - 4;   // slight overlap onto the beach edge
-  mesh.position.set(-OCEAN.coast / 2 - off, 0.12, OCEAN.coast / 2 + off);
-  scene.add(mesh);
+  // Continue the bottom beyond the shore slope and the sunken city deck.
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(3200,1700),
+    new THREE.MeshLambertMaterial({color:0x47595b}));
+  bed.rotation.set(-Math.PI/2,-Math.PI/4,0,"YXZ");
+  const middle = OCEAN.coast/2 + 850/Math.SQRT2;
+  bed.position.set(-middle,-24.08,middle);
+  bed.visible = false;
+  scene.add(bed);
 
-  function update(nowSec, sunDir, fog, dayFactor) {
+  function update(nowSec, sunDir, fog, dayFactor, diving=false) {
+    bed.visible = diving;
     uniforms.uTime.value = nowSec;
     uniforms.uSunDir.value.copy(sunDir);
     uniforms.uDayFactor.value = dayFactor;

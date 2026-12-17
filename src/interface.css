@@ -14,17 +14,6 @@ body #overlay {
   letter-spacing: -.04em; text-transform: none; margin-bottom: 18px;
 }
 #overlay .subtitle, #overlay #av-sub { font: 14px/1.6 system-ui,sans-serif; color: #b9cbc1; opacity: 1; margin-bottom: 28px; }
-#overlay #av-grid { grid-template-columns: repeat(4, 76px); gap: 10px; margin-bottom: 24px; }
-#overlay .av-card { width: 76px; padding: 13px 0; background: #203b32; border: 1px solid #4c6252; border-radius: 10px; color: #f4efdc; }
-#overlay .av-card:hover { background: #345444; }
-#overlay .av-card.av-sel { background: #48583a; border-color: #e5cb8b; box-shadow: 0 0 0 2px rgba(229,203,139,.17); }
-#overlay .av-name { color: #d4dfd2; }
-#overlay #av-name-input { display: block; width: 334px; max-width: 100%; text-align: left; background: rgba(13,32,26,.8); border-color: #597060; padding: 13px 16px; margin-bottom: 12px; }
-#overlay #av-name-input::placeholder { opacity: 1; color: #aabcb0; }
-#overlay #av-enter { width: 334px; max-width: 100%; display: flex; justify-content: space-between; padding: 14px 18px; border-radius: 8px; letter-spacing: .04em; }
-#overlay #av-enter.av-ready { background: #e2ca8b; color: #14271f; border-color: #e2ca8b; font-weight: 700; }
-#overlay #av-enter.av-ready:hover { background: #f0daa2; }
-#overlay .menu-note { margin-top: 22px; font: 11px/1.7 system-ui,sans-serif; color: #acbdb0; }
 #overlay .keys { opacity: 1; width: min(100%,400px); grid-template-columns: 94px 1fr; gap: 8px 20px; font: 12px/1.5 system-ui,sans-serif; text-transform: none; letter-spacing: 0; color: #c3d0c5; }
 #overlay .keys span:nth-child(odd) { color: #ead6a7; font-weight: 600; }
 #overlay .click-hint { opacity: 1; animation: none; color: #e2ca8b; border-top: 1px solid #52604b; padding-top: 22px; cursor: pointer; }
@@ -32,8 +21,6 @@ body #overlay {
 @media (max-width: 600px) {
   body #overlay { padding: 28px 24px; background: rgba(8,27,22,.93); }
   #overlay .menu-card { margin: auto; }
-  #overlay #av-grid { grid-template-columns: repeat(4, minmax(0,1fr)); width: 334px; max-width: 100%; }
-  #overlay .av-card { width: 100%; }
   #overlay .eyebrow { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) { #overlay *, #overlay *::before { animation: none !important; transition: none !important; } }
@@ -85,3 +72,68 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .game-panel[aria-label="Journal"] { width: min(560px, 90vw) !important; }
 .pin-picker { display: grid; gap: 8px; margin-top: 18px; color: #d4bd83; font: 13px/1.5 system-ui; }
 .pin-picker select { width: 100%; min-height: 44px; padding: 8px; border: 1px solid #698265; border-radius: 6px; background: #233e30; color: #f3e4bf; font: inherit; }
+
+/* Keep the trailhead in view, including on a tall phone. */
+body[data-stage="entry"] #overlay {
+  background: linear-gradient(90deg,rgba(6,23,26,.97) 0%,rgba(8,27,29,.88) 24%,rgba(9,30,30,.44) 43%,transparent 65%),
+    linear-gradient(0deg,rgba(5,15,17,.39),transparent 24%);
+  padding: clamp(18px,5vh,64px) clamp(30px,7.6vw,142px);
+}
+#overlay .entry-card { width: min(350px,38vw); }
+.island-mark { display:flex; align-items:center; gap:14px; color:#f5d292; font:650 11px/1 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.27em; }
+.island-mark svg { width:48px; height:auto; }
+#overlay #av-title {
+  margin: clamp(20px,4.5vh,54px) 0 18px;
+  font: 400 clamp(58px,min(7.6vw,11.9vh),124px)/.92 Georgia,serif;
+  color:#fff8e7; letter-spacing:-.056em; text-transform:none;
+}
+#overlay #av-title em { font-weight:400; color:#f5d292; }
+#overlay #av-sub { line-height:1.55; color:#e1e8df; max-width:268px; margin-bottom:clamp(24px,5vh,50px); font-size:16px; }
+#overlay .entry-label { display:flex; justify-content:space-between; align-items:baseline; color:#fff8e7; font-size:13px; font-weight:600; margin-bottom:9px; }
+#overlay .entry-label span { color:#c6d0c9; font-size:12px; font-weight:400; }
+#overlay #av-name-input {
+  display:block; width:100%; padding:14px 16px; border:1px solid #ffffff4d; color:#fff;
+  background:rgba(11,31,33,.68); border-radius:7px; font:16px system-ui,sans-serif; margin-bottom:22px;
+}
+#overlay #av-name-input::placeholder { color:#b5c3bd; }
+#overlay #av-grid { display:flex; width:100%; justify-content:space-between; gap:2px; margin-bottom:26px; }
+#overlay .av-card {
+  position:relative; cursor:pointer; display:grid; place-items:center; width:12%; aspect-ratio:1;
+  background:transparent; border:2px solid transparent; border-radius:50%; padding:3px;
+}
+#overlay .av-card::before { content:""; background:var(--swatch); width:100%; height:100%; border-radius:50%; box-shadow:inset 0 1px 1px #fff4; }
+#overlay .av-card:hover { border-color:#fff7; }
+#overlay .av-card[aria-pressed="true"] { border-color:#ffe4aa; }
+#overlay .av-card[aria-pressed="true"]::after {
+  content:""; position:absolute; width:26%; height:13%; border:solid white; border-width:0 0 2px 2px;
+  transform:translateY(-1px) rotate(-45deg); filter:drop-shadow(0 1px 1px #0007);
+}
+#overlay #av-enter {
+  width:100%; display:flex; align-items:center; justify-content:space-between; padding:17px 22px; cursor:pointer;
+  background:#f3ce89; color:#122926; border:0; border-radius:7px;
+  font:700 16px/1.3 system-ui,sans-serif; transition:background .15s;
+}
+#overlay #av-enter:hover { background:#ffdfa1; }
+#overlay #av-enter svg { transition:transform .18s; }
+#overlay #av-enter:hover svg { transform: translateX(4px); }
+@media (max-width:680px) {
+  body[data-stage="entry"] #overlay {
+    padding:16px 26px max(24px,env(safe-area-inset-bottom));
+    background:linear-gradient(0deg,#091e1f 0%,rgba(8,26,29,.96) 28%,rgba(7,24,25,.79) 48%,transparent 75%);
+  }
+  #overlay .entry-card { width:min(100%,355px); margin:auto auto 0; }
+  #overlay .island-mark { margin-bottom:12px; font-size:9px; gap:10px; }
+  #overlay .island-mark svg { width:34px; }
+  #overlay #av-title { font-size:clamp(30px,10vw,52px); margin:0 0 12px; white-space:nowrap; }
+  #av-title br { display:none; }
+  #av-title em::before { content:" "; }
+  #overlay #av-sub { font-size:14px; max-width:100%; margin-bottom:20px; }
+  #overlay #av-name-input { margin-bottom:16px; padding:11px 14px; }
+  #overlay #av-grid { margin-bottom:18px; }
+}
+@media (max-height:610px) and (min-width:681px) {
+  #overlay #av-title { font-size:46px; margin:14px 0; }
+  #overlay #av-sub { margin-bottom:14px; font-size:14px; }
+  #overlay #av-name-input, #overlay #av-grid { margin-bottom:12px; }
+  #overlay .island-mark svg { width:32px; }
+}

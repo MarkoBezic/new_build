@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { LANDMARKS } from './world.config.js';
 
 // Real-calendar seasons, matching the world's Toronto clock. Each season
 // drifts its own particles around the player — spring petals, autumn
@@ -26,20 +25,6 @@ export function createSeasons(scene, { playerPosition }) {
   const season = currentSeason();
   const style  = STYLE[season];
 
-  // ── Frozen pond in winter ───────────────────────────────────────────────────
-  if (season === 'winter') {
-    const ice = new THREE.Mesh(
-      new THREE.PlaneGeometry(36, 22),
-      new THREE.MeshPhongMaterial({
-        color: 0xC8E4F0, specular: 0xFFFFFF, shininess: 220,
-        transparent: true, opacity: 0.92,
-      }),
-    );
-    ice.rotation.x = -Math.PI / 2;
-    ice.position.set(LANDMARKS.pond.x, 0.16, LANDMARKS.pond.z);
-    scene.add(ice);
-  }
-
   if (!style) return { update() {}, season };   // summer — clear skies
 
   // ── Drifting seasonal particles around the player ──────────────────────────
@@ -63,7 +48,8 @@ export function createSeasons(scene, { playerPosition }) {
   let t = 0;
   function update(dt) {
     t += dt;
-    pts.position.set(playerPosition.x, 0, playerPosition.z);
+    pts.visible = playerPosition.y >= 0;
+    pts.position.set(playerPosition.x, playerPosition.y - 4, playerPosition.z);
     for (let i = 0; i < N; i++) {
       pos[i * 3 + 1] -= style.fall * dt;
       pos[i * 3]     += Math.sin(t * 1.3 + phase[i]) * style.sway * dt;

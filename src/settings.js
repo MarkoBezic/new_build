@@ -10,6 +10,7 @@ import { save, load } from './persistence.js';
 const KEY = 'settings';
 const DEFAULTS = {
   minimap: false,
+  daylight: false,
   graphics: 'balanced', // performance / balanced / high
   sensitivity: 1,      // 0.4 … 2.0 multiplier on look speed
   invertY:     false,
@@ -103,8 +104,9 @@ export function createSettingsPanel() {
   quality.value = state.graphics;
   quality.addEventListener('change', () => settings.set('graphics', quality.value));
   row('Graphics quality', quality);
+  row('Always show daylight', toggle('daylight'));
   const note = document.createElement('p');
-  note.textContent = 'Changes apply immediately. Choose Performance for a smoother experience on slower devices.';
+  note.textContent = 'Daylight changes the lighting only. Events still follow Toronto time.';
   note.style.cssText = 'font-size:12px;line-height:1.5;color:#b4c4b9';
   panel.appendChild(note);
 

@@ -1,4 +1,4 @@
-# New Build
+# Warden’s Island · New Build
 
 A browser-based 3D exploration game built with Three.js and Vite.
 
@@ -8,7 +8,16 @@ A browser-based 3D exploration game built with Three.js and Vite.
 - `npm run dev` starts development at the URL printed in the terminal.
 - `npm run build` creates the production game in `dist/`.
 - `npm run preview` serves that production build locally.
-- `npm test` runs movement-input and notification regression tests.
+- `npm run offline` creates a single-file local game in `dist/Wardens-Island.html`.
+  Open it directly in a WebGL 2 browser. This build omits multiplayer and cloud sync.
+  The production build clears the output directory, so build the local copy last.
+- `npm test` checks routes, terrain, movement, interactions, input and notifications.
+
+## The lantern walk
+
+Walk towards the stone gate and press E near the blue lantern. Follow the paths
+to the pond and Hollow Hill. Lighting all three earns 25 shells once, in any order.
+The journal keeps the next clue. The same trail network appears on the map.
 
 Desktop browsers use captured mouse-look when supported. If capture is
 rejected (including in the embedded browser), gameplay starts with right-button
@@ -39,19 +48,17 @@ and returning to the boat. A physical-device underwater playtest is still needed
 
 ## Graphics
 
-Settings apply immediately and are saved on this browser:
+Graphics settings persist in this browser.
 
-- **Balanced** (default): up to 1.5× resolution on desktop, 1× on touch devices,
-  with shadows and nearby NPC outlines.
-- **Performance**: up to 1× resolution, with shadows and outlines disabled.
-- **High quality**: up to 2× resolution, with shadows and nearby NPC outlines.
+- **Balanced** defaults to a pixel ratio of up to 1.5 on desktop or 1 on touch devices.
+- **Performance** caps the pixel ratio at 1, cuts the grass radius and disables shadows.
+- **High quality** supports up to 2× resolution and more distant foliage.
 
-The game bypasses postprocessing when outlines are not needed, refreshes
-shadows by elapsed time, and skips the game/render update while the tab is hidden.
-Entry, pause and main panels freeze local simulation and render the background
-at most four times per second. Multiplayer updates continue while a visible
-menu is open. Ambience fades out in menus. Actual frame rate depends on the
-device and scene; no FPS benchmark is claimed.
+Always show daylight brightens the scene while preserving the real clock for events.
+The renderer batches fixed scenery and culls terrain, trees and water in tiles.
+Four local lights follow the nearest active sources. Shadows refresh up to 15 times
+per second. Hidden tabs skip rendering. Menus freeze local simulation, retain
+multiplayer updates and redraw the background up to four times per second.
 
 ## Interface
 
@@ -68,9 +75,10 @@ device and scene; no FPS benchmark is claimed.
 - Scheduled events remain in Journal → Daily; the HUD announces active events
   and countdowns only within 30 minutes.
 
-The lightweight loading shell paints before the world module evaluates. The
-multiplayer module loads after entering. World construction is still synchronous;
-region streaming and spatial forest batches need separate traversal/GPU profiling.
+The loading screen paints before the game module runs. The production build
+caches Three.js separately from game code. The multiplayer module loads
+after entry. Initial terrain and forest construction is synchronous. Grass
+and small ground details regenerate in a moving window around the camera.
 
 ## Movement polish
 
@@ -81,18 +89,14 @@ clear queued jump input. Walking off a ledge correctly clears grounded state.
 
 ## Validation
 
-The production build and 30 regression tests pass, including navigation state,
-map marker grouping, movement input, camera collision and notification checks.
-Desktop entry, M → J switching, K → Daily, Escape → pause and a 390 × 844
-mobile-emulated entry/settings flow were checked in Chrome.
+Run the test suite and both builds before publishing. The tests check route
+clearance, portal landings, the lantern reward, mesh batching, the light limit,
+and agreement between sampled ground heights and raycast terrain triangles.
 
-In a local development check with DevTools open, paused CPU samples dropped
-from an earlier 61.8% to 5.5–6.3%, and style recalculations from 60/sec to 0/sec.
-These are directional observations, not controlled benchmarks or an FPS claim.
-The main game chunk is approximately 830 kB minified (242 kB gzip), plus a
-separate multiplayer chunk loaded after entry. The build still warns about large
-chunks. Physical-phone comfort, extended gameplay and production loading remain
-to be measured.
+To check rendering, walk from the gate through the campus, visit the pond
+and cave, then warp to the peaks. Test each graphics setting on a phone and
+desktop. Check frame times after shader compilation and again while moving
+between forest tiles. Mesh counts alone cannot predict frame rate.
 
 ## Basement camera
 
@@ -105,9 +109,5 @@ the view. Changing camera mode preserves the character's underground height.
 For a visual regression check, run the development server and open
 `/new_build/tests/camera-preview.html`. This loads the actual castle geometry
 with a stationary avatar and selectable viewing angles, without requiring
-pointer lock or joining multiplayer. Level, upward, and downward views were
-visually checked there. Full in-game traversal still requires a regular browser.
-
-Character selection, entry, Escape pause, resume, and camera switching were
-verified in the embedded browser with the mouse-capture fallback. No runtime
-errors were recorded during that check.
+pointer lock or joining multiplayer. Check horizontal, upward and downward
+views beside walls and at the entrance to the undercroft.

@@ -1,3 +1,4 @@
+import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
 import { makeBuilder } from './build.js';
 import { toast, makeMobileButton, ceremony } from './hud.js';
@@ -132,6 +133,7 @@ export function createDiving(scene, { audio, playerPosition, teleport, getState,
   }
 
   B.register(190);
+  bakeScenery(B.group);
 
   // ── Breath ────────────────────────────────────────────────────────────────
   let breath = BREATH_MAX;

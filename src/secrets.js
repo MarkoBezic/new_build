@@ -1,3 +1,5 @@
+import { bakeScenery } from './scenery.js';
+import { WRECK } from './world.config.js';
 import * as THREE from 'three';
 import { save, load } from './persistence.js';
 
@@ -16,7 +18,7 @@ export const SECRET_LOCATIONS = [
   {
     id:    'shipwreck',
     label: 'Shipwreck',
-    x: -440, z: 620,   // z−x = 1060 — just offshore, near volleyball side
+    ...WRECK,
     description: 'The remains of an old wooden vessel, half-submerged.',
     radius: 10,
   },
@@ -38,55 +40,59 @@ function box(parent, w, h, d, mat, x, y, z) {
 }
 
 // ── Sea Cave geometry ─────────────────────────────────────────────────────────
+const stackShape = new THREE.DodecahedronGeometry(1);
+function crag(group,mat,x,y,z,w,h,d) {
+  const m = new THREE.Mesh(stackShape,mat);
+  m.position.set(x,y,z);
+  m.scale.set(w,h,d);
+  m.rotation.y=x+z*.27;
+  m.castShadow=m.receiveShadow=true;
+  group.add(m);
+}
+
+// Two eroded sea stacks form a navigable passage facing the main beach.
 function buildSeaCave(scene, cx, cz) {
   const g = new THREE.Group();
-
-  // Main sea stack — tall rocky column
-  box(g, 8, 14, 9, ROCK_MAT,  0, 7,  0);
-  box(g, 5, 10, 6, DARK_MAT, -1, 5,  0);   // shadowed face
-
-  // Arch / cave mouth (two side pillars + overhang)
-  box(g, 2, 8, 3, ROCK_MAT, -3.5, 4, 4);   // left pillar
-  box(g, 2, 8, 3, ROCK_MAT,  3.5, 4, 4);   // right pillar
-  box(g, 9, 2, 3, ROCK_MAT,  0,   8.5, 4); // lintel
-
-  // Smaller surrounding rocks
-  box(g, 4, 5, 4, ROCK_MAT,  7, 2.5, 1);
-  box(g, 3, 3, 3, ROCK_MAT, -7, 1.5, 2);
-  box(g, 5, 4, 3, ROCK_MAT,  2, 2,   7);
-
-  // Moss patches on top
-  box(g, 7, 0.4, 8, MOSS_MAT, 0, 14.2, 0);
-  box(g, 3, 0.3, 3, MOSS_MAT, 3, 10.3, -2);
-
-  // Glittering chest inside (just a colourful box)
-  const chestMat = new THREE.MeshLambertMaterial({ color: 0xFFD700, emissive: 0xAA8800, emissiveIntensity: 0.4 });
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), chestMat);
-  chest.position.set(0, 0.35, 2);
-  chest.castShadow = true;
-  g.add(chest);
-
-  // Point light inside cave to make it glow warmly
-  const caveLight = new THREE.PointLight(0xFFAA44, 2.0, 10);
-  caveLight.position.set(0, 1.5, 3);
-  g.add(caveLight);
-
-  g.position.set(cx, 0.1, cz);
-  scene.add(g);
+  for (const side of [-1,1]) {
+    crag(g,DARK_MAT,side*8,2,0,4.9,10,6.3);
+    crag(g,ROCK_MAT,side*9,6,-1,4.7,9+side*2,5.9);
+    crag(g,ROCK_MAT,side*7,3,3,3,6,3.9);
+    crag(g,ROCK_MAT,side*12,0,-4,5,4,4);
+    crag(g,MOSS_MAT,side*9,14+side*1.8,-1,3.5,.88,3.6);
+    crag(g,ROCK_MAT,side*4.8,10,0,4.3,3.9,5);
+  }
+  crag(g,ROCK_MAT,0,11,0,7,4.5,5.5);
+  crag(g,MOSS_MAT,0,14.93,0,5.2,.92,3.7);
+  crag(g,ROCK_MAT,-3.8,.06,0,2.1,1.12,1.6);
+  box(g,1.04,.74,.68,WOOD_MAT,-3.1,1.18,0);
+  const gilt=new THREE.MeshBasicMaterial({color:0xffc459});
+  box(g,1.15,.1,.74,gilt,-3.1,1.37,0);
+  for (const x of [-3.47,-2.73]) box(g,.086,.78,.72,gilt,x,1.18,0);
+  const light = new THREE.PointLight(0xffa842,25,12);
+  light.position.set(-2.6,2.4,-.5);
+  g.add(light);
+  g.rotation.y=-Math.PI/4;
+  g.position.set(cx,.1,cz);
+  scene.add(bakeScenery(g));
 }
 
 // ── Shipwreck geometry ────────────────────────────────────────────────────────
 function buildShipwreck(scene, cx, cz) {
   const g = new THREE.Group();
 
-  // Hull — tilted (rotation.z = 0.35 rad ≈ 20°)
   const hull = new THREE.Group();
-  hull.rotation.z = 0.35;
-
-  box(hull, 3.5, 0.3, 10, WOOD_MAT, 0, 0,   0);   // keel
-  box(hull, 0.3, 2.5, 10, WOOD_MAT, -1.6, 1.25, 0); // port side
-  box(hull, 0.3, 1.5, 10, PLANK_MAT, 1.6, 0.75, 0); // starboard (half submerged)
-
+  hull.rotation.z = .34;
+  box(hull,.46,.44,10,WOOD_MAT,0,0,0);
+  for (let i=-5; i<=5; i++) {
+    const w = 1.72 - i*i*.043;
+    for (const side of [-1,1]) {
+      const h = 1.45 + Math.cos(i*7+side)*.76 + i*i*.037;
+      box(hull,.18,h,.23,WOOD_MAT,side*w,h/2,i).rotation.z=-side*.34;
+      for (let j=0; j<3; j++) if (i!==2 || side<0)
+        box(hull,.19,.3,1.03,PLANK_MAT,side*(w+.07*j),.76+j*.32,i).rotation.y=-side*i*.086;
+    }
+  }
+  box(hull,4.2,.17,.21,WOOD_MAT,1.52,5.64,-1).rotation.z=.2;
   // Broken mast
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 6, 7), WOOD_MAT);
   mast.position.set(0, 3.5, -1);
@@ -98,7 +104,7 @@ function buildShipwreck(scene, cx, cz) {
   for (let i = 0; i < 4; i++) {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 1.2 + i * 0.3), PLANK_MAT);
     plank.position.set((i - 1.5) * 1.2, -0.3, 4 + i * 0.8);
-    plank.rotation.y = (Math.random() - 0.5) * 0.6;
+    plank.rotation.y = Math.sin(i*4)*.3;
     plank.castShadow = true;
     hull.add(plank);
   }
@@ -106,11 +112,11 @@ function buildShipwreck(scene, cx, cz) {
   g.add(hull);
 
   // Surrounding rocks
-  box(g, 3, 2, 3, ROCK_MAT, -5, 1, 3);
-  box(g, 2, 1.5, 2, ROCK_MAT,  4, 0.75, -4);
+  crag(g, ROCK_MAT, -5, .25, 3, 2, 2.7, 2);
+  crag(g, ROCK_MAT, 4, .35, -4, 2, 1.6, 1.3);
 
   g.position.set(cx, -0.6, cz);  // partially submerged
-  scene.add(g);
+  scene.add(bakeScenery(g));
 }
 
 // ── Discovery HUD ─────────────────────────────────────────────────────────────

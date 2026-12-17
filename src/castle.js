@@ -1,3 +1,4 @@
+import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
 import { addStructure } from './collision.js';
 import { toast, ceremony } from './hud.js';
@@ -164,6 +165,26 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   parapet(-W_OUT, -W_OUT + 0.5, -W_OUT, W_OUT, 'z');
   parapet(W_OUT - 0.5, W_OUT, -W_OUT, W_OUT, 'z');
 
+  // Distinct red standards mark the bridge, even through the forest.
+  const ochre = new THREE.MeshLambertMaterial({color:0xf2bf57});
+  for (const sign of [-1,1]) {
+    for (const d of [10,18,26]) {
+      const x = sign*d;
+      mesh(x-.68,x+.68,36.1,37.45,4,10.2,M.dark,true);
+      mesh(x-.51,x+.51,36.1,37,10.2,13.12,M.stone,true);
+      mesh(x-.73,x+.73,36.1,37.55,9.9,10.4,M.floor);
+    }
+    for (const d of [14,22]) {
+      const x = sign*d;
+      mesh(x-1.5,x+1.5,36.32,36.54,12.4,12.66,M.wood);
+      mesh(x-1.15,x+1.15,36.34,36.47,7.3,12.46,M.red);
+      mesh(x-1.15,x+1.15,36.46,36.51,7.59,7.85,ochre);
+      const badge=mesh(x-.5,x+.5,36.47,36.56,9.8,10.8,ochre);
+      badge.rotation.z=Math.PI/4;
+      badge.updateMatrix();
+    }
+  }
+
   // Grand yard stair to the wall-walk + landing bridging to the deck
   stair(-22, -5, 27, 29.6, 'x', WALK, CASTLE.yard);
   deck(-22, -5, 29.4, W_IN + 0.1, WALK, M.dark);
@@ -235,6 +256,25 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     S(30, 30.5, 30.5, 39.5, T_ROOF, T_ROOF + 1.4, M.dark);
     if (spiralTower) S(39.5, 40, 33, 39.5, T_ROOF, T_ROOF + 1.4, M.dark);
     else             S(39.5, 40, 30.5, 39.5, T_ROOF, T_ROOF + 1.4, M.dark);
+    // Contrasting string courses, mullions and a crenellated silhouette.
+    for (const y of [6.4,12.7,21.25,22.76]) {
+      mesh(...R(29.8,40.36,39.9,40.36),y,y+.48,M.stone,true);
+      mesh(...R(39.9,40.36,29.8,39.9),y,y+.48,M.stone,true);
+    }
+    for (const y of [8.5,17.5]) {
+      mesh(...R(34.87,35.13,40.2,40.34),y,y+2,M.iron);
+      mesh(...R(40.2,40.34,34.87,35.13),y,y+2,M.iron);
+      mesh(...R(33.25,36.75,40,40.48),y-.28,y,M.stone);
+      mesh(...R(40,40.48,33.25,36.75),y-.28,y,M.stone);
+    }
+    for (let i=0; i<5; i++) {
+      const a = 30.05 + i*2.18;
+      mesh(...R(a,a+1.18,39.4,40.08),24.8,26,M.stone,true);
+      mesh(...R(a,a+1.18,29.92,30.6),24.8,26,M.stone,true);
+      if (i===0 || i===4) continue;
+      mesh(...R(29.92,30.6,a,a+1.18),24.8,26,M.stone,true);
+      if (!spiralTower || a>33) mesh(...R(39.4,40.08,a,a+1.18),24.8,26,M.stone,true);
+    }
     // guard-room dressing
     {
       const [a, b, c, d] = R(36, 39, 32, 33.2);
@@ -281,8 +321,17 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   deck(-8, 8, 32, 39, WALK, M.dark);
   solid(-8, 8, 38.4, 39, WALK, WALK + 1.4, M.dark);
   for (const gx of [-5.3, 5.3]) {
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.6, 3.4, 4), M.roof);
-    cap.position.set(CX + gx, WALK + 1.4 + 1.7, CZ + 35.5);
+    // Bracket the turrets above the running line, clear of the wall walk.
+    mesh(gx-2.23,gx+2.23,38.46,38.99,WALK+1.4,17,M.stone);
+    mesh(gx-2.4,gx+2.4,38.39,39.2,WALK+1.4,WALK+1.72,M.dark);
+    mesh(gx-.42,gx+.42,38.98,39.05,15.34,16.6,M.glass);
+    mesh(gx-.32,gx+.32,32.12,32.6,WALK,17,M.dark);
+    mesh(gx-2.3,gx+2.3,32.1,39,16.8,18.55,M.dark,true);
+    mesh(gx-2.55,gx+2.55,31.95,39.1,18.4,18.9,M.stone);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(4.13, 6.6, 4), M.roof);
+    cap.scale.z=1.33;
+    cap.castShadow=true;
+    cap.position.set(CX + gx, 22.2, CZ + 35.5);
     cap.rotation.y = Math.PI / 4;
     group.add(cap);
   }
@@ -356,6 +405,15 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
       windowPane(K.x0 - 0.15, K.x0 + 0.15, wz - 1.2, wz + 1.2, wy, wy + 3.4);
       windowPane(K.x1 - 0.15, K.x1 + 0.15, wz - 1.2, wz + 1.2, wy, wy + 3.4);
     }
+  }
+
+  for (const y of [17.6,25,32.8])
+    mesh(-18.19,18.19,11,11.52,y,y+.53,M.dark,true);
+  for (const x of [-16,-8.5,8.5,16])
+    mesh(x-.55,x+.55,11,11.48,6,33.2,M.floor,true);
+  for (let x=-17.6; x<17; x+=2.87) {
+    mesh(x,x+1.28,10.42,11.13,34.7,35.96,M.stone,true);
+    mesh(x,x+1.28,-15.12,-14.42,34.7,35.96,M.stone,true);
   }
 
   // storey slabs (holes over the stairwells). The hall slab extends THROUGH
@@ -482,11 +540,11 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   mesh(-2.2, 2.2, 3, 5.4, F_BED + 0.45, F_BED + 0.65, M.plank);
   // roof: flag
   {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 5.5, 6), M.iron);
-    pole.position.set(CX, F_ROOF + 2.7, CZ - 3);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 9.5, 6), M.iron);
+    pole.position.set(CX, F_ROOF + 4.7, CZ - 3);
     group.add(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshLambertMaterial({ color: 0x2A4A9A, side: THREE.DoubleSide }));
-    flag.position.set(CX + 1.4, F_ROOF + 4.7, CZ - 3);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 2.8), new THREE.MeshLambertMaterial({ color: 0x2A4A9A, side: THREE.DoubleSide }));
+    flag.position.set(CX + 2.8, F_ROOF + 7.9, CZ - 3);
     group.add(flag);
   }
   // yard: well, banners, cobble path
@@ -845,6 +903,8 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     { x0: CX - 31, x1: CX - 19, z0: CZ + 22, z1: CZ + 32, top: 4.6 },
     { x0: CX - 31, x1: CX - 19, z0: CZ + 8,  z1: CZ + 22, top: 0.5 },
   ] });
+
+  bakeScenery(group, m => !m.matrixAutoUpdate && m !== deepDoorMesh && m !== vaultWallMesh);
 
   function update(dt, nowSec, playerPos) {
     _lastPlayerY = playerPos.y;

@@ -1,3 +1,4 @@
+import { WATER_Y, inPond } from './pond.js';
 import * as THREE from 'three';
 import { save, load } from './persistence.js';
 import { toast } from './hud.js';
@@ -10,8 +11,6 @@ import { LANDMARKS } from './world.config.js';
 // persisted per device.
 
 const POND    = LANDMARKS.pond;          // { x: -160, z: 20 }
-const WATER_Y = 0.14;                    // pond water surface (landmarks.js)
-const HALF_X  = 17, HALF_Z = 10;         // water plane is 36 × 22
 const GRAV    = -14;
 
 export function createStones(scene, { interact, audio, playerPosition }) {
@@ -22,7 +21,6 @@ export function createStones(scene, { interact, audio, playerPosition }) {
   const rings = [];   // { mesh, life }
   let best = load('stoneBest', 0);
 
-  const inPond = (x, z) => Math.abs(x - POND.x) < HALF_X && Math.abs(z - POND.z) < HALF_Z;
 
   function throwStone() {
     // Aim from the player toward a point past the middle of the pond

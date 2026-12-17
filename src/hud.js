@@ -169,7 +169,7 @@ export function createHUD({ camera, playerPosition, biomeAt, getNearestPortal, g
   const TIPS = isMobile
     ? ['Drag left side to move, right side to look', 'Walk into a glowing portal to warp',
        '✦ Collect resonant shards — look for the light beams', 'Tap 💬 to chat']
-    : ['Press V to toggle 1st / 3rd person view', 'Hold Shift to sprint — Space to jump',
+    : ['WASD to move · Look for the lantern by the gate', 'Press V to toggle 1st / 3rd person view', 'Hold Shift to sprint — Space to jump',
        'Walk into a glowing portal to warp',
        '✦ Collect resonant shards — look for the light beams',
        'Stone tablets hold the Warden story — press J for your journal',
@@ -250,10 +250,12 @@ export function createHUD({ camera, playerPosition, biomeAt, getNearestPortal, g
     const prompt = getInteractPrompt ? getInteractPrompt() : null;
     const near = getNearestPortal(playerPosition.x, playerPosition.z);
     if (prompt) {
+      tipTimer = 0;
       const text = isMobile ? `✦ ${prompt}` : `[E] ${prompt}`;
       if (hintEl.textContent !== text) hintEl.textContent = text;
       hintEl.style.opacity = '1';
     } else if (near && near.dist < 10) {
+      tipTimer = 0;
       const text = `Run into the portal to warp → ${near.label}`;
       if (hintEl.textContent !== text) hintEl.textContent = text;
       hintEl.style.opacity = '1';

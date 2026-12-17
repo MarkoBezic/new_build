@@ -19,7 +19,7 @@ const SPOTS = [
   { x:    0, z: -160, hint: 'Where every journey admits it began.' },
   { x:    2, z: -128, hint: 'At the doors the Wardens left open.' },
   { x:  483, z: -212, hint: 'Between the standing words of a language of distance.' },
-  { x: -440, z:  616, hint: 'In the belly of the boat the sea gave back.' },
+  { x: -440, z:  616, hint: 'On the sand south of the volleyball court, in sight of the wreck.' },
   { x:  242, z:  318, hint: 'Where the forest whispers loudest.' },
   { x:  350, z: -700, hint: 'High in the white silence, past the last cairn.' },
   { x: -700, z:  880, hint: 'Where the sea hides its fire. Bring a boat.' },

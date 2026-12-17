@@ -1,3 +1,5 @@
+import { mulberry32 } from './daily.js';
+import { addStructure } from './collision.js';
 import * as THREE from 'three';
 import { BW, BD } from './building.js';
 
@@ -7,6 +9,7 @@ import { BW, BD } from './building.js';
 const STALL_W = 3.5;
 const STALL_D = 6.0;
 
+let random;
 // Matches ref image: red trucks, blue/grey sedans, yellow cab, white, dark
 const CAR_COLORS = [
   0xC02020, 0xB81818,  // reds  (pickup trucks in image)
@@ -27,7 +30,7 @@ const LINE_MAT  = new THREE.MeshBasicMaterial ({ color: 0xECECEC });
 const SIDEWALK  = new THREE.MeshLambertMaterial({ color: 0xA8A09A });
 const TRUNK_MAT = new THREE.MeshLambertMaterial({ color: 0x5A3618 });
 
-const LEAF_COLORS = [0x2A6820, 0x387828, 0x1E5418, 0x4A9030];
+const LEAF_COLORS = [0x5b8539, 0x729849, 0x3f7544, 0x91aa4c];
 
 // ════════════════════════════════════════════════════════════════════════════
 //  HELPERS
@@ -130,58 +133,57 @@ function buildLines(scene) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-//  BLOCKY CARS
+//  PARKED VEHICLES
 // ════════════════════════════════════════════════════════════════════════════
-function sedan(color) {
-  const g   = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color });
-  const drk = new THREE.MeshLambertMaterial({ color: 0x0C0C10 });
-  const win = new THREE.MeshLambertMaterial({ color: 0x14202C });
+const tyre = new THREE.MeshLambertMaterial({color:0x20212a});
+const rim = new THREE.MeshLambertMaterial({color:0x97a1a8});
+const headlamp = new THREE.MeshLambertMaterial({color:0xffeed0});
+const taillamp = new THREE.MeshLambertMaterial({color:0xd74129});
+const glazing = new THREE.MeshLambertMaterial({color:0x30475c});
+const wheel = new THREE.CylinderGeometry(1,1,1,9).rotateZ(Math.PI/2);
+const hub = new THREE.CircleGeometry(1,8).rotateY(Math.PI/2);
 
-  // Body
-  box(g, 2.0, 0.9, 4.2, mat, 0, 0.45, 0);
-  // Cab (rear-biased)
-  box(g, 1.72, 0.82, 2.1, mat, 0, 1.36, 0.15);
-  // Windows
-  box(g, 1.32, 0.52, 0.06, win, 0,         1.48, -0.9);    // windshield
-  box(g, 1.32, 0.52, 0.06, win, 0,         1.48,  1.19);   // rear glass
-  box(g, 0.06, 0.52, 1.9,  win, -0.86+.03, 1.48,  0.15);  // driver
-  box(g, 0.06, 0.52, 1.9,  win,  0.86-.03, 1.48,  0.15);  // passenger
-  // Wheels
-  for (const [x, z] of [[-0.92,-1.35],[0.92,-1.35],[-0.92,1.35],[0.92,1.35]])
-    box(g, 0.22, 0.55, 0.55, drk, x, 0.28, z);
-  // Bumpers
-  box(g, 1.88, 0.28, 0.12, drk, 0, 0.28, -2.16);
-  box(g, 1.88, 0.28, 0.12, drk, 0, 0.28,  2.16);
-
-  g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-  return g;
-}
-
-function pickup(color) {
-  const g   = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color });
-  const drk = new THREE.MeshLambertMaterial({ color: 0x0C0C10 });
-  const win = new THREE.MeshLambertMaterial({ color: 0x14202C });
-
-  // Long body (bed + cab combined)
-  box(g, 2.3, 1.05, 4.8, mat, 0, 0.53, 0);
-  // Tall cab on front half
-  box(g, 2.1, 1.15, 2.1, mat, 0, 1.65, -1.15);
-  // Cab windows
-  box(g, 1.6, 0.68, 0.06, win, 0,        1.85, -2.2+.03);   // windshield
-  box(g, 0.06, 0.68, 1.9,  win, -1.05+.03, 1.85, -1.15);
-  box(g, 0.06, 0.68, 1.9,  win,  1.05-.03, 1.85, -1.15);
-  // Bed wall (low back panel)
-  box(g, 2.1, 0.5, 0.08, mat, 0, 1.0, 2.36);
-  // Wheels (slightly larger)
-  for (const [x, z] of [[-1.08,-1.65],[1.08,-1.65],[-1.08,1.65],[1.08,1.65]])
-    box(g, 0.26, 0.68, 0.68, drk, x, 0.34, z);
-  // Bumpers
-  box(g, 2.2, 0.32, 0.14, drk, 0, 0.35, -2.46);
-  box(g, 2.2, 0.32, 0.14, drk, 0, 0.35,  2.46);
-
-  g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+function vehicle(color, truck) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshLambertMaterial({color});
+  const w = truck ? 1.12 : .97, l = truck ? 2.4 : 2.1, r = truck ? .41 : .33;
+  const sill = truck ? 1.19 : .96;
+  const centre = truck ? -.62 : .14, height = truck ? .82 : .64;
+  box(g,2*w,sill-r,2*l,paint,0,(sill+r)*.5,0);
+  // Taper the glass towards the roof so the windscreen catches skylight.
+  const cab = new THREE.BoxGeometry(1.81*w,height,2.4);
+  const p = cab.attributes.position;
+  for (let i=0;i<p.count;i++) if (p.getY(i)>0) {
+    p.setX(i,p.getX(i)*.93);
+    p.setZ(i,p.getZ(i)*.69+.11);
+  }
+  cab.computeVertexNormals();
+  const window = new THREE.Mesh(cab,glazing);
+  window.position.set(0,sill+height/2,centre);
+  g.add(window);
+  box(g,1.73*w,.11,1.78,paint,0,sill+height,centre+.11);
+  for (const side of [-1,1]) {
+    box(g,.092,height,.13,paint,side*w*.88,sill+height/2,centre+.18);
+    if (truck) box(g,.15,.29,1.78,paint,side*(w-.08),sill+.14,1.49);
+    box(g,.42,.16,.05,headlamp,side*(w-.32),sill-.15,-l);
+    box(g,.29,.2,.06,taillamp,side*(w-.23),sill-.16,l);
+    box(g,w*1.92,.2,.21,tyre,0,r+.12,side*l);
+    for (const axle of [-1,1]) {
+      const tire = new THREE.Mesh(wheel,tyre);
+      tire.position.set(side*(w-.046),r+.02,axle*l*.65);
+      tire.scale.set(.24,r,r);
+      const disc = new THREE.Mesh(hub,rim);
+      disc.position.set(side*(w+.08),r+.02,axle*l*.65);
+      disc.scale.set(1,r*.57,r*.57);
+      if (side<0) disc.rotation.y = Math.PI;
+      g.add(tire,disc);
+    }
+  }
+  if (truck) {
+    box(g,w*1.98,.27,.12,paint,0,sill+.13,2.34);
+    box(g,w*1.71,.04,1.69,tyre,0,sill,1.46);
+  }
+  g.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
   return g;
 }
 
@@ -195,13 +197,14 @@ function pickup(color) {
  */
 function carRow(scene, zCenter, startX, count, rotY, obstacles, fill = 0.72) {
   for (let i = 0; i < count; i++) {
-    if (Math.random() > fill) continue;
+    if (random() > fill) continue;
     const x     = startX + STALL_W * (i + 0.5);
-    const color = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
-    const isTruck = Math.random() < 0.28;
-    const car   = isTruck ? pickup(color) : sedan(color);
+    if (Math.abs(x)<3) continue;
+    const color = CAR_COLORS[Math.floor(random() * CAR_COLORS.length)];
+    const isTruck = random() < 0.28;
+    const car   = vehicle(color,isTruck);
     car.position.set(x, 0, zCenter);
-    car.rotation.y = rotY + (Math.random() - 0.5) * 0.04; // tiny jitter
+    car.rotation.y = rotY + (random() - 0.5) * 0.04; // tiny jitter
     scene.add(car);
     // Record axis-aligned bounding box for goose avoidance (with small buffer)
     obstacles.push({ x, z: zCenter, hw: isTruck ? 1.45 : 1.30, hd: isTruck ? 2.70 : 2.40 });
@@ -216,13 +219,13 @@ function carRow(scene, zCenter, startX, count, rotY, obstacles, fill = 0.72) {
  */
 function sideCarRow(scene, xCenter, startZ, count, rotY, obstacles, fill = 0.72) {
   for (let i = 0; i < count; i++) {
-    if (Math.random() > fill) continue;
+    if (random() > fill) continue;
     const z     = startZ + STALL_W * (i + 0.5);
-    const color = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
-    const isTruck = Math.random() < 0.28;
-    const car   = isTruck ? pickup(color) : sedan(color);
+    const color = CAR_COLORS[Math.floor(random() * CAR_COLORS.length)];
+    const isTruck = random() < 0.28;
+    const car   = vehicle(color,isTruck);
     car.position.set(xCenter, 0, z);
-    car.rotation.y = rotY + (Math.random() - 0.5) * 0.04;
+    car.rotation.y = rotY + (random() - 0.5) * 0.04;
     scene.add(car);
     // Car is rotated 90°: length now along X (hw), width along Z (hd)
     obstacles.push({ x: xCenter, z, hw: isTruck ? 2.70 : 2.40, hd: isTruck ? 1.45 : 1.30 });
@@ -253,13 +256,23 @@ function buildCars(scene, obstacles) {
 // ════════════════════════════════════════════════════════════════════════════
 function siteTree(scene, x, z, trunkH, canopyW, canopyH) {
   const leafMat = new THREE.MeshLambertMaterial({
-    color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)],
+    color: LEAF_COLORS[Math.floor(random() * LEAF_COLORS.length)],
   });
-  box(scene, 0.85, trunkH, 0.85, TRUNK_MAT, x, trunkH * 0.5, z);
-  box(scene, canopyW, canopyH, canopyW, leafMat, x, trunkH + canopyH * 0.38, z);
+  if (Math.abs(x)<4) return;
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.19,.37,trunkH,7),TRUNK_MAT);
+  stem.position.set(x,trunkH*.5,z);
+  stem.castShadow=true;
+  scene.add(stem);
+  for (let i=0;i<3;i++) {
+    const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),leafMat);
+    crown.scale.set(canopyW*.43,canopyH*.58,canopyW*.42);
+    crown.position.set(x+i-1,trunkH+(i%2)*1.18,z+Math.cos(i*3));
+    crown.castShadow=crown.receiveShadow=true;
+    scene.add(crown);
+  }
 }
 
-function rnd(lo, hi) { return lo + Math.random() * (hi - lo); }
+function rnd(lo, hi) { return lo + random() * (hi - lo); }
 
 function buildSiteTrees(scene) {
   // Each loop uses a randomised step (avg ≈ 2× the old fixed step) so roughly
@@ -267,7 +280,7 @@ function buildSiteTrees(scene) {
 
   // ── North end of lot ──────────────────────────────────────────────────────
   for (let x = -26; x <= 26; x += rnd(9, 17))
-    siteTree(scene, x + rnd(-1.5, 1.5), -59 + rnd(-1, 1), rnd(4.5, 7), rnd(4, 6), rnd(3.5, 5));
+    siteTree(scene, x + rnd(-1.5, 1.5), -62 + rnd(-1, 1), rnd(4.5, 7), rnd(4, 6), rnd(3.5, 5));
 
   // ── East side of north lot ────────────────────────────────────────────────
   for (let z = -59; z <= -25; z += rnd(10, 17))
@@ -287,7 +300,7 @@ function buildSiteTrees(scene) {
 
   // ── South lot perimeter ───────────────────────────────────────────────────
   for (let x = -21; x <= 21; x += rnd(9, 16))
-    siteTree(scene, x + rnd(-1.5, 1.5), 47 + rnd(-1, 1), rnd(4.5, 7), rnd(4, 6), rnd(3.5, 5));
+    siteTree(scene, x + rnd(-1.5, 1.5), 50 + rnd(-1, 1), rnd(4.5, 7), rnd(4, 6), rnd(3.5, 5));
   for (let z = 25; z <= 47; z += rnd(10, 18)) {
     siteTree(scene,  24 + rnd(0, 1.5), z + rnd(-1.5, 1.5), rnd(5, 7), rnd(4, 5.5), rnd(3.5, 5));
     siteTree(scene, -24 - rnd(0, 1.5), z + rnd(-1.5, 1.5), rnd(5, 7), rnd(4, 5.5), rnd(3.5, 5));
@@ -312,10 +325,14 @@ function buildSidewalks(scene) {
 export function buildSite() {
   const group = new THREE.Group();
   const carObstacles = [];
+  random=mulberry32(681132);
   buildAsphalt(group);
   buildLines(group);
   buildCars(group, carObstacles);
   buildSiteTrees(group);
+  addStructure({x:0,z:0,r:78,walls:carObstacles.map(({x,z,hw,hd})=>({
+    x0:x-hw+.22,x1:x+hw-.22,z0:z-hd+.22,z1:z+hd-.22,y0:0,y1:1.65,
+  }))});
   buildSidewalks(group);
   return { group, carObstacles };
 }

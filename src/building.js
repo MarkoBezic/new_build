@@ -1,3 +1,5 @@
+import { addStructure } from './collision.js';
+import { combine } from './scenery.js';
 import * as THREE from 'three';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -22,8 +24,8 @@ const BOW  = 3.0;   // how far each bow protrudes outward
 export const MATS = {
   concrete : new THREE.MeshLambertMaterial({ color: 0xBFB5A2 }),
   glass    : new THREE.MeshPhongMaterial({
-               color: 0x1B2D3E, specular: new THREE.Color(0x3A6888),
-               shininess: 85, transparent: true, opacity: 0.88,
+               color: 0x345f75, specular: new THREE.Color(0x3A6888),
+               shininess: 85, transparent: true, opacity: 0.81,
              }),
   mullion  : new THREE.MeshLambertMaterial({ color: 0x1C1C24 }),
   parapet  : new THREE.MeshLambertMaterial({ color: 0xD0C8B8 }),
@@ -118,6 +120,7 @@ function applyBowPanel(scene, cx, cz, rotY, chord) {
 
   for (let f = 0; f < FLOORS; f++) {
     const base = f * FLOOR_H;
+    if (f===0 && Math.abs(cx)<.01 && Math.abs(cz)>23) continue;
     box(g, chord,  FASCIA,  ft,        MATS.concrete, 0,                          base + FASCIA * 0.5,            ft  * 0.5);
     box(g, MULL,   FLOOR_H, CW + 0.06, MATS.mullion, -chord * 0.5 + MULL * 0.5, base + FLOOR_H * 0.5,            CW  * 0.5);
     box(g, MULL,   FLOOR_H, CW + 0.06, MATS.mullion,  chord * 0.5 - MULL * 0.5, base + FLOOR_H * 0.5,            CW  * 0.5);
@@ -189,26 +192,41 @@ function buildCurvedEWFace(scene, faceX, outSign) {
 //  LOBBY ENTRANCE  (ground-floor centre of north face)
 // ════════════════════════════════════════════════════════════════════════════
 function buildEntrance(scene) {
-  const EW = 10;
-  const Z0 = -BD / 2 - CW - 0.14;
-
-  box(scene, EW + 1.6, FLOOR_H,       0.72, MATS.entry,  0,             FLOOR_H * 0.5,        Z0 - 0.36);
-  box(scene, EW - 1,   FLOOR_H - 0.4, 0.42, MATS.glass,  0,             (FLOOR_H - 0.4) * 0.5, Z0 - 0.21);
-  box(scene, 0.24, FLOOR_H, 0.44, MATS.mullion, -(EW / 2 - 0.12), FLOOR_H * 0.5, Z0 - 0.22);
-  box(scene, 0.24, FLOOR_H, 0.44, MATS.mullion,  (EW / 2 - 0.12), FLOOR_H * 0.5, Z0 - 0.22);
-  box(scene, 0.18, FLOOR_H, 0.44, MATS.mullion,  0,                FLOOR_H * 0.5, Z0 - 0.22);
-
-  const CANOPY = 4.5;
-  box(scene, EW + 5.5, 0.42, CANOPY, MATS.concrete, 0, FLOOR_H + 0.21, Z0 - CANOPY * 0.5);
-  box(scene, EW + 5.1, 0.08, CANOPY - 0.08, MATS.mullion, 0, FLOOR_H, Z0 - CANOPY * 0.5);
-
-  const COL_X = EW / 2 + 1.6;
-  box(scene, 0.32, FLOOR_H, 0.32, MATS.mullion, -COL_X, FLOOR_H * 0.5, Z0 - CANOPY + 0.32);
-  box(scene, 0.32, FLOOR_H, 0.32, MATS.mullion,  COL_X, FLOOR_H * 0.5, Z0 - CANOPY + 0.32);
-
-  box(scene, EW + 7, 0.22, 4.5, MATS.plinth, 0, 0.11,  Z0 - 2.25);
-  box(scene, EW + 5, 0.15, 1.1, MATS.plinth, 0, 0.37,  Z0 - 0.55);
+  // The central ground-floor bay is omitted from both bowed facades.
+  // A continuous arcade leads inside to the guide and the shore portal.
+  const lamps = new THREE.MeshBasicMaterial({color:0xffe2a3});
+  const timber = new THREE.MeshLambertMaterial({color:0x957353});
+  const walls = [];
+  for (const side of [-1,1]) {
+    const z = side*24;
+    box(scene,12,.38,5.8,MATS.concrete,0,4.17,z);
+    box(scene,11.8,.15,5.7,MATS.mullion,0,3.95,z);
+    box(scene,6,.23,6,MATS.plinth,0,.115,z);
+    for (const x of [-5,5]) {
+      box(scene,.32,4,.32,MATS.mullion,x,2,z+side*2.2);
+      box(scene,.2,.04,4.8,lamps,x*.68,3.85,z);
+    }
+    // Following the curve with short spans leaves a full-width passage.
+    for (let i=0;i<10;i++){
+      const a=2.12+1.9*i, b=a+1.9;
+      const front=21+Math.max(0,Math.sqrt(Math.max(0,19.875**2-a*a))-16.875);
+      walls.push({x0:a,x1:b,z0:side*front-.29,z1:side*front+.29,y0:0,y1:24},
+        {x0:-b,x1:-a,z0:side*front-.29,z1:side*front+.29,y0:0,y1:24});
+    }
+    walls.push({x0:side*21-.25,x1:side*21+.25,z0:-21,z1:21,y0:0,y1:24});
+    for (const z of [-14,-6,2,10,18]) {
+      const x=side*7;
+      box(scene,1,4,1,timber,x,2,z);
+      box(scene,1.35,.32,1.35,MATS.concrete,x,.4,z);
+      box(scene,.19,.055,7.8,lamps,x*.76,3.91,z);
+      walls.push({x0:x-.5,x1:x+.5,z0:z-.5,z1:z+.5,y0:0,y1:4});
+    }
+    for (let j=0;j<15;j++) box(scene,.23,.018,41,timber,side*(9+j*.78),.26,0);
+    for (let j=0;j<5;j++) box(scene,.22,.15,41,timber,side*(.45+j*.9),3.9,0);
+  }
+  addStructure({x:0,z:0,r:42,walls,cameraSolids:[{x0:-21,x1:21,z0:-21,z1:21,y0:3.9,y1:24}]});
 }
+
 
 // ════════════════════════════════════════════════════════════════════════════
 //  SIGNAGE
@@ -239,11 +257,10 @@ function signPlane(scene, w, h, tex, cx, cy, cz, rotY) {
 
 function buildSignage(scene) {
   const ZN = -BD / 2 - CW - 0.22;
-  const XE =  BW / 2 + CW + 0.22;
 
-  signPlane(scene, 11, 2.0, makeSignTex('Open Text'), -15.5, BH + PARA_H * 0.5, ZN, Math.PI);
-  signPlane(scene, 9,  1.4, makeSignTex('OPEN TEXT'),  0,    FLOOR_H + 3.2,     ZN, Math.PI);
-  signPlane(scene, 9,  1.5, makeSignTex('OpenText'),   XE,   9, 7, -Math.PI / 2);
+  signPlane(scene, 11, 2.0, makeSignTex('OpenText'), -15.5, BH + PARA_H * 0.5, ZN, Math.PI);
+  signPlane(scene, 9,  1.4, makeSignTex('OpenText'),  0,    FLOOR_H + 3.2,     -24.55, Math.PI);
+  signPlane(scene, 9,  1.5, makeSignTex('OpenText'),   24.55,   9, 0, Math.PI / 2);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -263,7 +280,7 @@ function buildPlinth(scene) {
 export function buildBuilding() {
   const group = new THREE.Group();
 
-  box(group, BW, BH, BD, MATS.concrete, 0, BH * 0.5, 0);
+  box(group, BW, BH-FLOOR_H, BD, MATS.concrete, 0, (BH+FLOOR_H)*.5, 0);
 
   buildCurvedNSFace(group, -BD / 2, -1);   // North — bow faces outward (−Z)
   buildCurvedNSFace(group, +BD / 2, +1);   // South — bow faces outward (+Z)
@@ -274,5 +291,11 @@ export function buildBuilding() {
   buildSignage(group);
   buildRoof(group);
   buildPlinth(group);
+  group.updateMatrixWorld(true);
+  const panes=[];
+  group.traverse(m=>{ if(m.material===MATS.glass) panes.push(m); });
+  const glass=new THREE.Mesh(combine(panes), MATS.glass);
+  for(const pane of panes) pane.removeFromParent();
+  group.add(glass);
   return group;
 }

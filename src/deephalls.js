@@ -1,3 +1,4 @@
+import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
 import { makeBuilder } from './build.js';
 import { toast } from './hud.js';
@@ -406,6 +407,7 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
 
   B.register(150);
 
+  bakeScenery(B.group, m => !m.matrixAutoUpdate && m !== roadMesh);
   function update() {
     const deep = playerPosition.y < 2 &&
       Math.hypot(playerPosition.x - CASTLE.x, playerPosition.z - CASTLE.z) < 170;

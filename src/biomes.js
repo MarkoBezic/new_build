@@ -1,3 +1,4 @@
+import { mulberry32 } from './daily.js';
 import * as THREE from 'three';
 import { BIOMES, CLEARING_R } from './world.config.js';
 import { ZONE } from './zones.js';
@@ -17,77 +18,74 @@ export function biomeAt(x, z) {
   if (Math.hypot(x - BIOMES.ruins.x, z - BIOMES.ruins.z) < BIOMES.ruins.r) return 'Ancient Ruins';
   if (Math.max(Math.abs(x + 120), Math.abs(z + 520)) < 60) return 'Northkeep Castle';
   if (Math.hypot(x + 400, z + 150) < 60) return 'The Hamlet';
+  if (Math.hypot(x+160,z-20)<30) return 'The Pond';
+  if (Math.hypot(x-160,z+20)<31) return 'Hollow Hill';
+  if (Math.hypot(x,z+165)<25) return 'Warden’s Gate';
   if (Math.hypot(x, z) < CLEARING_R + 15) return 'Starting Valley';
   return 'Whispering Forest';
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Icy Peaks — snow-capped mountain cones, frosted pines, falling snow
+//  Icy Peaks — ridged slopes, frosted pines, falling snow
 // ─────────────────────────────────────────────────────────────────────────────
 function buildIcyPeaks(scene) {
   const { x: CX, z: CZ, r: R } = BIOMES.icy;
-  const rockMat = new THREE.MeshLambertMaterial({ color: 0x8B929E, flatShading: true });
-  const snowMat = new THREE.MeshLambertMaterial({ color: 0xF4F8FF, flatShading: true });
-
-  // Ring of large mountains around the biome rim
-  for (let i = 0; i < 10; i++) {
-    const a  = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
-    const rr = R * (0.68 + Math.random() * 0.28);
-    const x  = CX + Math.cos(a) * rr, z = CZ + Math.sin(a) * rr;
-    const w  = 26 + Math.random() * 22, h = 55 + Math.random() * 45;
-    const y  = terrainHeight(x, z) - 4;
-
-    const body = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7), rockMat);
-    body.position.set(x, y + h / 2, z);
-    body.rotation.y = Math.random() * Math.PI;
-    body.castShadow = true;
-    scene.add(body);
-
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(w * 0.42, h * 0.36, 7), snowMat);
-    cap.position.set(x, y + h - h * 0.36 / 2 + 0.5, z);
-    cap.rotation.y = body.rotation.y;
-    scene.add(cap);
-  }
-
+  const random = mulberry32(3109);
+  // Ridged peaks belong to the height field so the summit is walkable.
   // Frosted pines — instanced snowy cones on short trunks
-  const N = 130;
+  const N = 325;
   const trunkIM = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.3, 0.42, 1, 5),
     new THREE.MeshLambertMaterial({ color: 0x4A3B30, flatShading: true }), N);
-  const pineIM = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1, 1, 6),
-    new THREE.MeshLambertMaterial({ color: 0xD8E8E4, flatShading: true }), N);
+  // Dark bough undersides separate the snow caps from the hillside.
+  const boughs = new THREE.ConeGeometry(1, 1, 8);
+  const pineIM = new THREE.InstancedMesh(boughs,
+    new THREE.MeshLambertMaterial({color:0x225052,flatShading:true}), N*3);
+  const snowIM = new THREE.InstancedMesh(boughs,
+    new THREE.MeshLambertMaterial({color:0xd8e8ef,flatShading:true}), N*3);
   trunkIM.castShadow = pineIM.castShadow = true;
+  pineIM.receiveShadow = snowIM.receiveShadow = true;
+  let used = 0;
 
   const dummy = new THREE.Object3D();
   for (let i = 0; i < N; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const rr = Math.sqrt(Math.random()) * R * 0.9;
+    const a = random() * Math.PI * 2;
+    const rr = Math.sqrt(random()) * R * 0.9;
     const x = CX + Math.cos(a) * rr, z = CZ + Math.sin(a) * rr;
-    const g = terrainHeight(x, z) - 0.2;
-    const th = 1.2 + Math.random() * 1.6, cw = 1.6 + Math.random() * 1.6, ch = 4 + Math.random() * 4;
+    if (Math.hypot(x-343,z+646)<18 || Math.hypot(x-330,z+600)<20) continue;
+    const g = terrainHeight(x, z) - .65;
+    const th = 1.2 + random() * 1.6, cw = 1.6 + random() * 1.6, ch = 4 + random() * 4;
 
     dummy.rotation.set(0, 0, 0);
     dummy.position.set(x, g + th * 0.5, z);
     dummy.scale.set(1, th, 1);
     dummy.updateMatrix();
-    trunkIM.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(x, g + th + ch * 0.42, z);
-    dummy.scale.set(cw, ch, cw);
-    dummy.updateMatrix();
-    pineIM.setMatrixAt(i, dummy.matrix);
+    trunkIM.setMatrixAt(used, dummy.matrix);
+    for (let k=0; k<3; k++) {
+      const w=cw*(1-k*.21), height=ch*(.79-k*.09);
+      dummy.position.set(x, g + th + ch*(.32 + k*.31), z);
+      dummy.rotation.y = a + k*.7;
+      dummy.scale.set(w,height,w);
+      dummy.updateMatrix();
+      pineIM.setMatrixAt(used*3+k, dummy.matrix);
+      dummy.position.y += height*.155;
+      dummy.scale.multiplyScalar(.86);
+      dummy.updateMatrix();
+      snowIM.setMatrixAt(used*3+k, dummy.matrix);
+    }
+    used++;
   }
-  trunkIM.instanceMatrix.needsUpdate = pineIM.instanceMatrix.needsUpdate = true;
-  scene.add(trunkIM, pineIM);
+  trunkIM.count=used;
+  pineIM.count=snowIM.count=used*3;
+  scene.add(trunkIM,pineIM,snowIM);
 
   // Falling snow — recycled particle box over the biome
   const SN = 900, BOX = 380, TOP = 85;
   const sp = new Float32Array(SN * 3);
   for (let i = 0; i < SN; i++) {
-    sp[i * 3]     = CX + (Math.random() - 0.5) * BOX;
-    sp[i * 3 + 1] = Math.random() * TOP;
-    sp[i * 3 + 2] = CZ + (Math.random() - 0.5) * BOX;
+    sp[i * 3]     = CX + (random() - 0.5) * BOX;
+    sp[i * 3 + 1] = random() * TOP;
+    sp[i * 3 + 2] = CZ + (random() - 0.5) * BOX;
   }
   const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
@@ -104,6 +102,7 @@ function buildIcyPeaks(scene) {
 //  Ancient Ruins — weathered colonnade, arch gate, altar with orbiting wisps
 // ─────────────────────────────────────────────────────────────────────────────
 function buildRuins(scene) {
+  const random = mulberry32(9407);
   const { x: CX, z: CZ } = BIOMES.ruins;
   const baseY = terrainHeight(CX, CZ);
   const stone = new THREE.MeshLambertMaterial({ color: 0xB5AB93, flatShading: true });
@@ -124,9 +123,9 @@ function buildRuins(scene) {
     const a = (i / 11) * Math.PI * 2;
     const x = CX + Math.cos(a) * 42, z = CZ + Math.sin(a) * 42;
     const y = terrainHeight(x, z);
-    const intact = Math.random() < 0.55;
-    const h = intact ? 10 + Math.random() * 4 : 2.5 + Math.random() * 3;
-    const mat = Math.random() < 0.3 ? moss : stone;
+    const intact = random() < 0.55;
+    const h = intact ? 10 + random() * 4 : 2.5 + random() * 3;
+    const mat = random() < 0.3 ? moss : stone;
     add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.85, h, 9), mat), x, y + h / 2, z);
     if (intact) add(new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.1, 4.6), stone), x, y + h + 0.55, z);
   }

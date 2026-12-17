@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { terrainHeight } from './terrain.js';
+import { inPond } from './pond.js';
 import { legs } from './route.js';
 
 // Course trail — bunting-topped marker posts staked along a race route at a
@@ -10,9 +11,7 @@ import { legs } from './route.js';
 // Two InstancedMeshes (posts, pennants) = two draw calls for the whole trail.
 
 const SPACING = 22;        // metres between markers
-const POND    = { x0: -179, x1: -141, z0: 8, z1: 32 };   // pond water + margin
-
-const inPond = (x, z) => x > POND.x0 && x < POND.x1 && z > POND.z0 && z < POND.z1;
+const VERGE = 2.8;         // keep posts out of the running line
 
 export function createTrail(scene, def) {
   // ── Sample marker positions along every leg ────────────────────────────────
@@ -27,7 +26,7 @@ export function createTrail(scene, def) {
     // Start one interval in and stop short of the checkpoint — the ring and
     // its beacon mark the corner, so posts there would only clutter it
     for (let d = SPACING; d < len - 8; d += SPACING) {
-      const x = a.x + ux * d, z = a.z + uz * d;
+      const x = a.x + ux * d - uz * VERGE, z = a.z + uz * d + ux * VERGE;
       if (inPond(x, z)) continue;
       marks.push({ x, z, ry });
     }

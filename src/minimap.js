@@ -1,3 +1,4 @@
+import { drawPaths } from './paths.js';
 import { settings } from './settings.js';
 import * as THREE from 'three';
 import { CLEARING_R, WORLD_R, LANDMARKS, OCEAN, SPAWN, BIOMES } from './world.config.js';
@@ -100,6 +101,8 @@ function bakeMap(found) {
   c.beginPath();
   c.arc(CX, CY, Math.max(5, (CLEARING_R + 5) * S), 0, Math.PI * 2);
   c.stroke();
+
+  drawPaths(c,px,py,'rgba(253,221,144,.55)',1);
 
   // Spawn point
   const spx = px(SPAWN.x), spy = py(SPAWN.z);

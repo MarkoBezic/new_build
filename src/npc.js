@@ -165,11 +165,9 @@ const WAVE_DURATION = WAVE_RAISE + WAVE_HOLD + WAVE_LOWER;
 
 const GREET_DURATION = 1.0;
 
-// Pointing toward the portal at (0, 0, 16) — NPC at (0, 0, -8) must face +Z
-// root.rotation.y = π puts local -Z in world +Z direction.
-// rightArm.rotation.x = π/2 swings the arm from hanging-down into local -Z,
-// which is world +Z when the body is rotated π. ≈ horizontal forward point.
-const PORTAL_ANGLE   = Math.PI;
+// The guide stands beside the entrance lane, facing down it to point.
+const GUIDE_X = -2;
+const PORTAL_ANGLE = Math.atan2(GUIDE_X,-24);
 const POINT_ARM_X    = Math.PI / 2;
 const POINT_HOLD_DUR = 3.0;
 const POINT_RAISE_T  = 0.5;
@@ -191,7 +189,8 @@ function angleDiff(from, to) {
 export function createNPC(scene) {
   const { root, rightArm } = buildCharacter();
 
-  root.position.set(0, 0.025, -8);  // sole clears ground plane (z-fight fix)
+  root.visible = false;
+  root.position.set(GUIDE_X, 0.25, -8);  // sole clears ground plane (z-fight fix)
   root.rotation.y = Math.PI;
   scene.add(root);
 
@@ -204,6 +203,7 @@ export function createNPC(scene) {
     const dx   = playerPos.x - root.position.x;
     const dz   = playerPos.z - root.position.z;
     const dist = Math.hypot(dx, dz);
+    root.visible = dist < 50;
 
     // Reset when player leaves — next approach starts the full sequence again
     if (state !== IDLE && dist > RESET_DIST) {

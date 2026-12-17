@@ -1,19 +1,19 @@
+import { groundY } from './zones.js';
 import * as THREE from 'three';
-import { terrainHeight } from './terrain.js';
 
 // ── Portal dimensions ─────────────────────────────────────────────────────────
 const HALF_W    = 0.95;   // half-width of the oval arch
 const HALF_H    = 1.45;   // half-height — arch top at y = 2 × HALF_H = 2.9
-const TRIGGER_R = 1.8;    // units — teleport when player gets this close
+export const TRIGGER_R = 1.8;    // units — teleport when player gets this close
 const COOLDOWN  = 2.2;    // seconds before re-trigger allowed
 
 // ── Warp network ──────────────────────────────────────────────────────────────
-// Two gates stand at the valley plaza (north of the clearing, by the spawn
+// Three gates stand at the valley plaza (north of the clearing, by the spawn
 // path); each biome has a return gate. The old lobby ⇄ beach pair remains.
-const DEFS = [
+export const DEFS = [
   { x:    0, z:   16, rotY: 0,               c: 0x29B6F6, e: 0x0277BD, label: 'Sunset Shore',    dest: { x: -480, z: 572 } },
   { x: -480, z:  575, rotY: Math.PI * 0.85,  c: 0x29B6F6, e: 0x0277BD, label: 'OpenText Lobby',  dest: { x: 0,    z: 11 } },
-  { x:   17, z: -128, rotY: 0,               c: 0x9FE8FF, e: 0x2E9BC0, label: 'Icy Peaks',       dest: { x: 338,  z: -636 } },
+  { x:   20, z: -134, rotY: 0,               c: 0x9FE8FF, e: 0x2E9BC0, label: 'Icy Peaks',       dest: { x: 338,  z: -636 } },
   { x:  343, z: -646, rotY: Math.PI * 0.5,   c: 0x9FE8FF, e: 0x2E9BC0, label: 'Starting Valley', dest: { x: 24,   z: -128 } },
   { x:  -17, z: -128, rotY: 0,               c: 0xFFC46B, e: 0xB86A10, label: 'Ancient Ruins',   dest: { x: 648,  z: 196 } },
   { x:  650, z:  204, rotY: 0,               c: 0xFFC46B, e: 0xB86A10, label: 'Starting Valley', dest: { x: -24,  z: -128 } },
@@ -22,8 +22,8 @@ const DEFS = [
   { x: -488, z:  583, rotY: Math.PI * 0.85,  c: 0x7A8CE8, e: 0x2038A0, label: 'Northkeep Castle', dest: { x: -126, z: -464 } },
   { x: -126, z: -468, rotY: 0,               c: 0x7A8CE8, e: 0x2038A0, label: 'Sunset Shore',     dest: { x: -485, z: 579 } },
   // Valley ⇄ the Hamlet — homesteads only become social if visiting is cheap
-  { x:    0, z: -122, rotY: 0,               c: 0x8FD158, e: 0x2E7A24, label: 'The Hamlet',       dest: { x: -400, z: -154 } },
-  { x: -400, z: -150, rotY: Math.PI * 0.5,   c: 0x8FD158, e: 0x2E7A24, label: 'Starting Valley',  dest: { x: 0,    z: -117 } },
+  { x:  -10, z: -115, rotY: 0,               c: 0x8FD158, e: 0x2E7A24, label: 'The Hamlet',       dest: { x: -400, z: -154 } },
+  { x: -400, z: -150, rotY: Math.PI * 0.5,   c: 0x8FD158, e: 0x2E7A24, label: 'Starting Valley',  dest: { x: -4,   z: -115 } },
 ];
 
 function makeLabelSprite(text, colorHex) {
@@ -47,22 +47,22 @@ function makeLabelSprite(text, colorHex) {
 function makePortal(scene, def) {
   const group = new THREE.Group();
 
-  const frameMat = new THREE.MeshPhysicalMaterial({
-    color: def.c, emissive: def.e, emissiveIntensity: 2.2, roughness: 0.12, metalness: 0,
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: def.c, emissive: def.e, emissiveIntensity: 1.3, roughness: 0.12, metalness: 0,
   });
-  const surfaceMat = new THREE.MeshPhysicalMaterial({
+  const surfaceMat = new THREE.MeshStandardMaterial({
     color: def.c, emissive: def.c, emissiveIntensity: 0.85,
     transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false,
   });
 
   // Frame — TubeGeometry along a closed oval curve
-  const N = 80, pts = [];
-  for (let i = 0; i <= N; i++) {
+  const N = 40, pts = [];
+  for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
     pts.push(new THREE.Vector3(HALF_W * Math.cos(a), HALF_H + HALF_H * Math.sin(a), 0));
   }
   const path = new THREE.CatmullRomCurve3(pts, true);
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(path, 80, 0.065, 8, true), frameMat));
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(path, 40, 0.085, 6, true), frameMat));
 
   // Surface — filled oval plane
   const shape = new THREE.Shape();
@@ -77,7 +77,7 @@ function makePortal(scene, def) {
 
   group.add(makeLabelSprite(def.label, def.c));
 
-  group.position.set(def.x, terrainHeight(def.x, def.z), def.z);
+  group.position.set(def.x, groundY(def.x, def.z), def.z);
   group.rotation.y = def.rotY;
   scene.add(group);
   return surfaceMat;
@@ -102,7 +102,8 @@ export function createPortals(scene, playerPosition, teleport) {
     // Snappy jump cut — teleport the instant the player touches a portal
     const px = playerPosition.x, pz = playerPosition.z;
     for (const def of DEFS) {
-      if (Math.hypot(px - def.x, pz - def.z) < TRIGGER_R) {
+      if (Math.hypot(px - def.x, pz - def.z) < TRIGGER_R &&
+          Math.abs(playerPosition.y - groundY(def.x,def.z) - HALF_H) < 2) {
         cooldown = COOLDOWN;
         teleport(def.dest.x, def.dest.z);
         break;

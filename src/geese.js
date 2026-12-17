@@ -1,3 +1,4 @@
+import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
 import { GEESE_REGIONS } from './zones.js';
 
@@ -116,6 +117,8 @@ function buildGoose() {
 
   root.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
 
+  for (const pivot of [root,headGroup,leftLeg,rightLeg]) bakeScenery(pivot,m=>m.parent===pivot);
+  root.visible = false;
   return { root, neckGroup, headGroup, leftLeg, rightLeg };
 }
 
@@ -409,7 +412,11 @@ export function createGeese(scene, obstacles = []) {
     update(dt, playerPos) {
       for (const flock of flocks) {
         const companions = flock.length > 1 ? flock : null;
-        for (const g of flock) updateGoose(g, dt, companions, allGeese, playerPos, obstacles);
+        for (const g of flock) {
+          const root = g.mesh.root;
+          root.visible = root.position.distanceToSquared(playerPos) < 80*80;
+          if (root.visible) updateGoose(g, dt, companions, allGeese, playerPos, obstacles);
+        }
       }
     },
   };

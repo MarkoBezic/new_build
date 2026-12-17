@@ -11,7 +11,7 @@
 // Security rules (pasted in the console) enforce owner-only writes.
 
 export async function initCloud() {
-  const raw = import.meta.env.VITE_FIREBASE_CONFIG;
+  const raw = import.meta.env?.VITE_FIREBASE_CONFIG;
   if (!raw) return { enabled: false };
 
   let config;

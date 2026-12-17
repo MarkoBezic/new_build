@@ -1,3 +1,4 @@
+import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
 import { groundY } from './zones.js';
 import { toast, ceremony } from './hud.js';
@@ -10,12 +11,12 @@ import { makeBeam } from './fx.js';
 
 export const TABLETS = [
   { id: 't1', x:    8, z: -172, title: 'The Long Walk',
-    text: 'We were the Wardens, and we walked out of the north when the sky was young. This ring of grass is where we first set down our burdens. Rest here, traveller — everyone does.' },
-  { id: 't2', x: -142, z:   26, title: 'The Patient Water',
+    text: 'We were the Wardens, and we walked out of the north when the sky was young. This ring of stone is where we first set down our burdens. Rest here, traveller — everyone does.' },
+  { id: 't2', x: -142, z: 26.7, facing: 1.08, title: 'The Patient Water',
     text: 'The pond asked for nothing and kept our reflections anyway. We taught the grey birds to guard it. They have forgotten us, but not the guarding.' },
   { id: 't3', x:  140, z:  -18, title: 'The Hollow Hill',
     text: 'Deep in this hill we grew the singing stones. Listen — they still hum the note we left them. We sealed something bright beneath. It waits for a patient hand.' },
-  { id: 't4', x:    0, z:  -32, title: 'The Glass Hall',
+  { id: 't4', x:  2.4, z:  -32, facing: .47, title: 'The Glass Hall',
     text: 'A prophecy: one day a great hall of glass will rise in our meadow, and people will gather in it to speak of open text and other magics. We did not understand the prophecy either.' },
   { id: 't5', x: -468, z:  572, title: 'The Sea That Keeps',
     text: 'The sea took three of our boats and gave back none. What the water keeps, it keeps. If you sail, sail lightly — and mind what glitters in the stacks offshore.' },
@@ -30,25 +31,36 @@ export const TABLETS = [
 ];
 
 export function createTablets(scene, { progress, audio, interact, cosmetics }) {
-  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x8E8672, flatShading: true });
-  const glyphMat = new THREE.MeshStandardMaterial({
-    color: 0x4A4436, emissive: 0x86E8C8, emissiveIntensity: 0.7, roughness: 0.6,
-  });
-
+  const stone = new THREE.MeshLambertMaterial({ color:0x817867 });
+  const slate = new THREE.MeshLambertMaterial({ color:0x354649 });
+  const glyph = new THREE.MeshBasicMaterial({ color:0x8ae2cb });
+  const cube = new THREE.BoxGeometry();
+  const stonework = new THREE.Group();
   for (const t of TABLETS) {
-    const y = groundY(t.x, t.z);
     const g = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 0.28), stoneMat);
-    slab.position.y = 1.0;
-    slab.castShadow = true;
-    g.add(slab);
-    // Glyph strip — glows faintly so tablets read as "important" at night
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 0.06), glyphMat);
-    strip.position.set(0, 1.05, 0.15);
-    g.add(strip);
-    g.position.set(t.x, y, t.z);
-    g.rotation.y = Math.random() * Math.PI * 2;
-    scene.add(g);
+    function carve(mat,w,h,d,x,y,z,angle=0) {
+      const block = new THREE.Mesh(cube,mat);
+      block.position.set(x,y,z);
+      block.scale.set(w,h,d);
+      block.rotation.z=angle;
+      block.castShadow=block.receiveShadow=mat!==glyph;
+      g.add(block);
+    }
+    carve(stone,1.21,1.88,.38,0,.95,0);
+    carve(stone,1.53,.41,.67,0,.09,0);
+    carve(slate,1.42,.12,.55,0,.34,0);
+    carve(stone,1.38,.19,.51,0,1.94,0);
+    carve(slate,.94,1.28,.41,0,1.12,0);
+    // An inset diamond and three short engraved lines on both faces.
+    for (const face of [-1,1]) {
+      const z=face*.21;
+      carve(glyph,.41,.41,.02,0,1.33,z,Math.PI/4);
+      carve(slate,.28,.28,.025,0,1.33,z+face*.014,Math.PI/4);
+      for (let i=0;i<3;i++) carve(glyph,.64-i*.11,.026,.02,0,.93-i*.126,z);
+    }
+    g.position.set(t.x,groundY(t.x,t.z),t.z);
+    g.rotation.y=t.facing ?? Math.atan2(-t.x,-t.z);
+    stonework.add(g);
 
     interact.register({
       x: t.x, z: t.z, r: 3.2,
@@ -56,6 +68,8 @@ export function createTablets(scene, { progress, audio, interact, cosmetics }) {
       cb: () => read(t),
     });
   }
+
+  scene.add(bakeScenery(stonework));
 
   function progressLabel(t) {
     return progress.has('tablets', t.id) ? `Re-read "${t.title}"` : 'Read the stone tablet';

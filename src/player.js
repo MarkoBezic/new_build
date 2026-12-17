@@ -1,3 +1,4 @@
+import { CHART_LIMIT } from './world.config.js';
 import { createWaterTravel } from './water-travel.js';
 import * as THREE from 'three';
 import { createJumpInput } from './jump-input.js';
@@ -44,9 +45,20 @@ export function getSurfacePosition(fallback) { return travel.surfacePosition(fal
 const SWIM_SPEED = 7.5, SWIM_FAST = 11.5, SWIM_RISE = 4.5, SWIM_SINK = -0.75;
 export const SEABED = -24;        // hard floor of the open sea
 
-// Walkable if on the land side of the shore, or anywhere on Ember Isle —
-// and anywhere at all while swimming
-function canWalk(x, z) { return travel.swimming || (z - x) <= SHORE || inIsland(x, z); }
+// Keep the map, ocean and playable space in agreement on long journeys.
+const withinChart = v => Math.max(-CHART_LIMIT, Math.min(CHART_LIMIT, v));
+function canWalk(x,z) {
+  return Math.max(Math.abs(x),Math.abs(z)) <= CHART_LIMIT && ((z-x) <= SHORE || inIsland(x,z));
+}
+function moveBoat(boat,dx,dz) {
+  boat.x = withinChart(boat.x+dx);
+  boat.z = withinChart(boat.z+dz);
+}
+function swimMove(x,z,nx,nz,feet) {
+  // Slide along the foot of the beach slope instead of swimming below land.
+  const push = Math.max(0, (SHORE + 28 - (nz-nx)) / 2);
+  return resolveMove(x,z,withinChart(nx-push),withinChart(nz+push),feet);
+}
 
 // Open sea = past the shore band and clear of the island — boats run fast here
 function boatSpeed(b) {
@@ -116,7 +128,7 @@ function createDesktopPlayer(scene, camera, canvas) {
   const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
   _euler.setFromQuaternion(camera.quaternion, 'YXZ');
   let yaw   = _euler.y;
-  let pitch = _euler.x;
+  let pitch = .19;
 
   let playerY  = camera.position.y - EYE_HEIGHT;  // feet height (0 = ground)
   let vy       = 0;
@@ -154,7 +166,7 @@ function createDesktopPlayer(scene, camera, canvas) {
     const sens = settings.get('sensitivity');
     const inv  = settings.get('invertY') ? -1 : 1;
     yaw   -= e.movementX * MOUSE_S * sens;
-    pitch -= e.movementY * MOUSE_S * sens * inv;
+    pitch += (thirdPerson ? 1 : -1) * e.movementY * MOUSE_S * sens * inv;
     pitch  = Math.max(PITCH_MIN, Math.min(PITCH_MAX, pitch));
   });
 
@@ -172,6 +184,7 @@ function createDesktopPlayer(scene, camera, canvas) {
 
     if (e.code === 'KeyV' && !e.repeat && controls.isLocked) {
       thirdPerson = !thirdPerson;
+      pitch = -pitch; // Orbit height and first-person elevation use opposite signs.
       chaseCamera.reset();
       avatar.visible = thirdPerson;
       if (thirdPerson) {
@@ -248,7 +261,7 @@ function createDesktopPlayer(scene, camera, canvas) {
       const dx = (fwdX * (-mz) + rgtX * mx) * n * speed * dt;
       const dz = (fwdZ * (-mz) + rgtZ * mx) * n * speed * dt;
       if (travel.onBoat) {
-        travel.boat.x += dx; travel.boat.z += dz;
+        moveBoat(travel.boat,dx,dz);
         if (travel.boat.z - travel.boat.x >= SHORE) travel.hasCastOff = true;
         // Stop boat when beached; auto-disembark so player walks off freely
         const boatDiag = travel.boat.z - travel.boat.x;
@@ -313,7 +326,7 @@ function createDesktopPlayer(scene, camera, canvas) {
       // idle diver drift gently downward rather than plummet.
       const sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? SWIM_FAST : SWIM_SPEED;
       const cp = Math.cos(pitch);
-      const fwd = { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
+      const fwd = { x: -Math.sin(yaw) * cp, y: Math.sin(thirdPerson ? -pitch : pitch), z: -Math.cos(yaw) * cp };
       const rgt = { x: Math.cos(yaw), z: -Math.sin(yaw) };
       let sx = 0, sy = 0, sz = 0;
       if (keys.has('KeyW') || keys.has('ArrowUp'))    { sx += fwd.x; sy += fwd.y; sz += fwd.z; }
@@ -324,7 +337,7 @@ function createDesktopPlayer(scene, camera, canvas) {
       const cx0 = thirdPerson ? avatar.position.x : camera.position.x;
       const cz0 = thirdPerson ? avatar.position.z : camera.position.z;
       if (sl > 0) {
-        const rm = resolveMove(cx0, cz0, cx0 + (sx / sl) * sp * dt, cz0 + (sz / sl) * sp * dt, playerY);
+        const rm = swimMove(cx0, cz0, cx0 + (sx / sl) * sp * dt, cz0 + (sz / sl) * sp * dt, playerY);
         if (thirdPerson) { avatar.position.x = rm.x; avatar.position.z = rm.z; }
         else             { camera.position.x = rm.x; camera.position.z = rm.z; }
         playerY += (sy / sl) * sp * dt;
@@ -477,7 +490,7 @@ function createMobilePlayer(scene, camera, canvas) {
   const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
   _euler.setFromQuaternion(camera.quaternion, 'YXZ');
   let yaw   = _euler.y;
-  let pitch = 0.35;   // slight downward angle from behind for a cinematic view
+  let pitch = .22;   // slight downward angle from behind for a cinematic view
 
   let playerX = camera.position.x;
   let playerZ = camera.position.z;
@@ -568,7 +581,7 @@ function createMobilePlayer(scene, camera, canvas) {
         const sens = settings.get('sensitivity');
         const inv  = settings.get('invertY') ? -1 : 1;
         yaw   -= (t.clientX - lookPX) * LOOK_S * sens;
-        pitch -= (t.clientY - lookPY) * LOOK_S * sens * inv;
+        pitch += (t.clientY - lookPY) * LOOK_S * sens * inv;
         pitch  = Math.max(PITCH_MIN, Math.min(PITCH_MAX, pitch));
         lookPX = t.clientX; lookPY = t.clientY;
       }
@@ -593,13 +606,13 @@ function createMobilePlayer(scene, camera, canvas) {
       const moving = joyId !== null && Math.hypot(joyDX, joyDY) > DEAD;
       const cp = Math.cos(pitch);
       if (moving) {
-        const fwd = { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
+        const fwd = { x: -Math.sin(yaw) * cp, y: -Math.sin(pitch), z: -Math.cos(yaw) * cp };
         const rgt = { x: Math.cos(yaw), z: -Math.sin(yaw) };
         const sx = -joyDY * fwd.x + joyDX * rgt.x;
         const sy = -joyDY * fwd.y;
         const sz = -joyDY * fwd.z + joyDX * rgt.z;
         const sl = Math.hypot(sx, sy, sz) || 1;
-        const rm = resolveMove(playerX, playerZ,
+        const rm = swimMove(playerX, playerZ,
           playerX + (sx / sl) * SWIM_SPEED * dt, playerZ + (sz / sl) * SWIM_SPEED * dt, playerY);
         playerX = rm.x; playerZ = rm.z;
         playerY += (sy / sl) * SWIM_SPEED * dt;
@@ -630,7 +643,7 @@ function createMobilePlayer(scene, camera, canvas) {
       const dx = (-joyDY * fwdX + joyDX * rgtX) * mSpeed * dt;
       const dz = (-joyDY * fwdZ + joyDX * rgtZ) * mSpeed * dt;
       if (travel.onBoat) {
-        travel.boat.x += dx; travel.boat.z += dz;
+        moveBoat(travel.boat,dx,dz);
         if (travel.boat.z - travel.boat.x >= SHORE) travel.hasCastOff = true;
         const boatDiag = travel.boat.z - travel.boat.x;
         if (boatDiag < BEACH_STOP) {
