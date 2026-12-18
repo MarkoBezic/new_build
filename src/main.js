@@ -59,6 +59,7 @@ import { initGoods }      from './goods.js';
 import { createCave }     from './cave.js';
 import { createSeasons }  from './seasons.js';
 import { createCastle }   from './castle.js';
+import { installPassages } from './castle-passages.js';
 import { createDeepHalls } from './deephalls.js';
 import { createLeylines } from './leylines.js';
 import { createWardensGame } from './wardensgame.js';
@@ -166,6 +167,7 @@ camera.lookAt(0, SPAWN.y, 0);
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Sky / ground hemisphere — gives the underside of canopies a warm earth bounce
+const _vaultFog = new THREE.Color(0x1a222b);
 const hemi = new THREE.HemisphereLight(0xc7e3ff, 0x76634e, 0.75);
 scene.add(hemi);
 
@@ -352,6 +354,7 @@ const cave        = createCave(scene, { interact, audio, shells });
 const seasons     = createSeasons(scene, { playerPosition });
 const castle      = createCastle(scene, { interact, audio, shells, progress, teleport });
 const deepHalls   = createDeepHalls(scene, { interact, audio, shells, playerPosition });
+const updatePassages = installPassages(scene, { origin:castle.CASTLE, playerPosition, interact, audio, teleport });
 const leylines    = createLeylines(scene, { interact, audio, playerPosition, teleport });
 const wardensGame = createWardensGame(scene, {
   interact, audio, playerPosition, mp: () => multiplayer,
@@ -705,6 +708,16 @@ function updateDayNight(dt, nowSec) {
   const fogScale=graphicsQuality==='performance'?1.25:graphicsQuality==='high'?.86:1;
   scene.fog.density=ATMOSPHERE.fogDensity*wx.fog*fogScale;
   scene.fog.color.copy(_C_NIGHT_FOG).lerp(_C_DAY_FOG,Math.max(dayFactor,twilight*.27));
+  // The stone roofs block outdoor light even when shadow maps are disabled.
+  // Ease the transition on the entry stair, leaving open-air water unaffected.
+  if (focus.y < 4 && Math.abs(focus.x-castle.CASTLE.x)<72 && Math.abs(focus.z-castle.CASTLE.z)<84) {
+    const underground = Math.min(1,(4-focus.y)/6);
+    sun.intensity *= 1-underground;
+    hemi.intensity += (.82-hemi.intensity)*underground;
+    fill.intensity += (.28-fill.intensity)*underground;
+    scene.fog.color.lerp(_vaultFog,underground);
+    scene.fog.density += (.013-scene.fog.density)*underground;
+  }
   sky.update(_sunDir,elevation,nowSec,menus.stage==='entry'?entryCamera:camera,1-wx.sun);
 
   // Tiki torches — off in daylight, glow at night
@@ -826,6 +839,9 @@ function animate() {
   biomes.update(dt, playerPosition, now / 1000);
   crystals.update(now / 1000);
   lanterns.update(settings.get("reducedMotion") ? 0 : now/1000);
+  castle.update(dt, now / 1000, playerPosition, settings.get('reducedMotion'));
+  deepHalls.update(now / 1000, settings.get('reducedMotion'));
+  updatePassages();
   interact.update(dt);
   updateBoats(now / 1000);
   glider.update(now / 1000);
@@ -843,8 +859,6 @@ function animate() {
   skyIsles.update(dt, now / 1000);
   cave.update(dt, now / 1000, playerPosition);
   seasons.update(dt);
-  castle.update(dt, now / 1000, playerPosition);
-  deepHalls.update();
   leylines.update(dt, now / 1000);
   wardensGame.update(dt);
   diving.update(dt);

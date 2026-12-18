@@ -98,6 +98,33 @@ and cave, then warp to the peaks. Test each graphics setting on a phone and
 desktop. Check frame times after shader compilation and again while moving
 between forest tiles. Mesh counts alone cannot predict frame rate.
 
+## Northkeep Castle
+
+Enter the west courtyard stair to reach the Undercroft. Look for brass
+diamonds. Use E or the touch interaction button to inspect an amber seal.
+The upper end gives a clue. The lower end opens the route and takes you
+through it. Green seals stay usable in both directions on this browser.
+The Story tab lists unlocked connections. The original well, Deep Door,
+royal vault and Deep Road still have their own unlocks.
+
+<details>
+<summary>Castle route guide (spoilers)</summary>
+
+| From below | Returns to | Mechanism |
+| --- | --- | --- |
+| Crypt | Wine cellar | Funeral seal |
+| Archive | Royal library | Blue volume |
+| Forge | Kitchen | Coal hoist |
+| Fungal Grotto | North rampart | Watch ladder |
+| Sump | Cistern | Overflow wheel |
+
+Enter the pump room from the west wall of the Cistern. Turn the wheel to
+raise the Cell Block grate. Three more routes are open from the start.
+The ore rails connect the Grotto to the Gallery, the bell passage joins
+the Forge to the Archive, and the net passage links the Sump to the Rest.
+
+</details>
+
 ## Basement camera
 
 Desktop and touch share an orbit camera that respects underground floors.
@@ -108,6 +135,6 @@ the view. Changing camera mode preserves the character's underground height.
 
 For a visual regression check, run the development server and open
 `/new_build/tests/camera-preview.html`. This loads the actual castle geometry
-with a stationary avatar and selectable viewing angles, without requiring
+and Deep Halls with a stationary avatar, room picker and viewing angles, without requiring
 pointer lock or joining multiplayer. Check horizontal, upward and downward
 views beside walls and at the entrance to the undercroft.

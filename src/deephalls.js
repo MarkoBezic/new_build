@@ -1,5 +1,8 @@
+import { bakeStonework, bakeFixtures, contactShadows, detailing, poolWater } from './stonework.js';
+import { mulberry32 } from './daily.js';
 import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
+import { addFurnishing } from './collision.js';
 import { makeBuilder } from './build.js';
 import { toast } from './hud.js';
 import { save, load } from './persistence.js';
@@ -36,7 +39,9 @@ const SUMP    = [-68, -14, 34, 62];
 
 export function createDeepHalls(scene, { interact, audio, shells, playerPosition }) {
   const B = makeBuilder(scene, CASTLE);
-  const { mesh, solid, deck, stair, basement } = B;
+  const { mesh, solid, deck, stair, basement, ceiling } = B;
+  const { frame, bar, drum, hoop, arch, torch, standard, glow } = detailing(B.group, CASTLE);
+  const random = mulberry32(0x3a6d);
 
   const M = {
     rock:   new THREE.MeshLambertMaterial({ color: 0x6E6A62, flatShading: true }),
@@ -67,7 +72,7 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   deck(-68, 68, -62, 62, F, M.floor, 0.6);
 
   // Ceilings are per-room; the solid rock between chambers needs none
-  const roof = ([x0, x1, z0, z1], y = C_ROOM) => mesh(x0, x1, z0, z1, y - 0.6, y, M.rock, true);
+  const roof = ([x0, x1, z0, z1], y = C_ROOM) => ceiling(x0, x1, z0, z1, y - 0.6, y, M.rock);
 
   // Four walls around a chamber, with `gaps` punched for doorways:
   //   gap = { side: 'n'|'s'|'e'|'w', a, b }  (a→b along the wall's free axis)
@@ -112,7 +117,7 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   deck(-42, -32, 12.5, 15.5, -6, M.floor);
   solid(-42, -32, 11.8, 12.5, -6, SHAFT_T, M.rock);
   solid(-42, -32, 15.5, 16.2, -6, SHAFT_T, M.rock);
-  mesh(-42, -32, 12.5, 15.5, SHAFT_T, SHAFT_T + 0.6, M.rock);
+  ceiling(-42, -32, 12.5, 15.5, SHAFT_T, SHAFT_T + 0.6, M.rock);
 
   // Stairwell — an open shaft, both flights visible from the bottom
   const SH = { x0: -56, x1: -42, z0: -18, z1: 18 };
@@ -133,7 +138,7 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   solid(SH.x1, SH.x1 + 0.7, 12.5, 15, C_ROOM, -6, M.rock);        // between both openings
   solid(SH.x1, SH.x1 + 0.7, 15, 15.5, F, -6, M.rock);             // under the passage
   solid(SH.x1, SH.x1 + 0.7, 15.5, SH.z1, F, SHAFT_T, M.rock);
-  mesh(SH.x0, SH.x1, SH.z0, SH.z1, SHAFT_T, SHAFT_T + 0.6, M.rock);
+  ceiling(SH.x0, SH.x1, SH.z0, SH.z1, SHAFT_T, SHAFT_T + 0.6, M.rock);
   // Starts at the shaft's east wall, not inside it — running it further west
   // walled off the stairwell floor and left only a one-metre squeeze
   tunnel(-41.3, -28, 10, 15);                                 // shaft → Underhall
@@ -167,6 +172,37 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
       mesh(px - 1.9, px + 1.9, pz - 1.9, pz + 1.9, C_HALL - 0.9, C_HALL, M.pillar); // capital
     }
   }
+  // Repeating bays set scale in the twenty-metre hall. Colour pairs the
+  // east doors with their workshops and the west doors with water.
+  for (const z of [-16,0,16]) {
+    for (const x of [-14,0,14]) arch(x,-17.1,z,11.6,6.12,0,1.7);
+  }
+  for (const x of [-21,-7,7,21]) {
+    for (const z of [-8,8]) arch(x,-17.1,z,13.55,6.12,Math.PI/2,1.7);
+    for (const z of [-16,0,16]) {
+      solid(x-1.56,x+1.56,z-1.56,z+1.56,-17.62,-17.09,M.dark);
+      mesh(x-1.47,x+1.47,z-1.47,z+1.47,F+1.03,F+1.31,M.dark);
+    }
+  }
+  for (const [x,z,a,cloth] of [[-21,-26,0,0x327663],[17,-26,0,0x8e542c],[-23,26,Math.PI,0x33567a],
+    [13,26,Math.PI,0x97363c],[28,-7,-Math.PI/2,0x8e542c],[28,23,-Math.PI/2,0x97363c],[-28,12.5,Math.PI/2,0x33567a]]) {
+    arch(x,-24,z,x===-28?5:6,3.38,a,1.34);
+    standard(x+Math.sin(a)*.21,-15,z+Math.cos(a)*.21,a,cloth);
+  }
+  // Inlaid compass rose at the crossing.
+  const rose = frame(0,F,0);
+  for (const [r,y,c] of [[5.8,.018,0xae864b],[5.56,.035,0x303839],[4.78,.052,0xb38f59],[4.67,.068,0x464541]]) {
+    drum(rose,c,0,y,0,r,.018);
+  }
+  for (let i=0;i<8;i++) {
+    const a=i*Math.PI/4;
+    const ray=frame(0,F+.092+i*.002,0,a);
+    bar(ray,i%2?0x7ab0a4:0xe2b462,0,0,2.12,.47,.012,i%2?2.4:4.32);
+    bar(ray,0xe2b462,0,.014,4.92,.46,.022,.46,Math.PI/4);
+  }
+  drum(rose,0x333534,0,.14,0,1,.062);
+  drum(rose,0xe3b35b,0,.18,0,.65,.042);
+
   // A ring of braziers picks out the centre of the floor
   for (const [bx, bz] of [[-14, -8], [14, -8], [-14, 8], [14, 8]]) {
     mesh(bx - 0.5, bx + 0.5, bz - 0.5, bz + 0.5, F, F + 1.1, M.iron);
@@ -174,19 +210,62 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   }
 
   // ═══ Tunnels + chambers ═════════════════════════════════════════════════
-  tunnel(-24, -18, -34, -26);  room(GROTTO,  [{ side: 's', a: -24, b: -18 }], C_ROOM, M.dark);
-  tunnel(14, 20, -34, -26);    room(GALLERY, [{ side: 's', a: 14, b: 20 },
-                                              { side: 'n', a: 34, b: 42 }]);  // the Deep Road
-  tunnel(28, 40, -10, -4);     room(FORGE,   [{ side: 'w', a: -10, b: -4 }]);
-  tunnel(28, 38, 20, 26);      room(ARCHIVE, [{ side: 'w', a: 20,  b: 26 }]);
-  tunnel(10, 16, 26, 34);      room(REST,    [{ side: 'n', a: 10,  b: 16 }]);
-  tunnel(-26, -20, 26, 34);    room(SUMP,    [{ side: 'n', a: -26, b: -20 }]);
+  tunnel(-24,-18,-34,-26);
+  tunnel(14,20,-34,-26);
+  tunnel(28,40,-10,-4);
+  tunnel(28,38,20,26);
+  tunnel(10,16,26,34);
+  tunnel(-26,-20,26,34);
+  room(GROTTO, [{side:'s',a:-24,b:-18},{side:'e',a:-44,b:-40}],C_ROOM,M.dark);
+  room(GALLERY,[{side:'s',a:14,b:20},{side:'n',a:34,b:42},{side:'w',a:-44,b:-40}]);
+  room(FORGE,  [{side:'w',a:-10,b:-4},{side:'s',a:43,b:47}]);
+  room(ARCHIVE,[{side:'w',a:20,b:26},{side:'n',a:43,b:47}]);
+  room(REST,   [{side:'n',a:10,b:16},{side:'w',a:48,b:52}]);
+  room(SUMP,   [{side:'n',a:-26,b:-20},{side:'e',a:48,b:52}]);
   for (const r of [GROTTO, GALLERY, FORGE, ARCHIVE, REST, SUMP]) roof(r);
+
+  // Each pair of side chambers shares a low service tunnel. They run on
+  // the existing slab, bounded from wall to wall, with no portal triggers.
+  for (const [x0,x1,z0,z1] of [[-8,4,-44,-40],[43,47,6,18],[-14,-4,48,52]]) {
+    const across = x1-x0 > z1-z0;
+    if (across) {
+      solid(x0,x1,z0-.55,z0,F,F+5,M.dark);
+      solid(x0,x1,z1,z1+.55,F,F+5,M.dark);
+    } else {
+      solid(x0-.55,x0,z0,z1,F,F+5,M.dark);
+      solid(x1,x1+.55,z0,z1,F,F+5,M.dark);
+    }
+    ceiling(x0,x1,z0,z1,F+4.92,C_ROOM,M.dark);
+    const angle = across ? Math.PI/2 : 0;
+    for (const t of [0,.5,1]) {
+      const x = across ? x0+(x1-x0)*t : x0+2, z = across ? z0+2 : z0+(z1-z0)*t;
+      arch(x,F+2.92,z,3.6,1.68,angle,.96);
+      const rib = frame(x,F,z,angle);
+      for (const sign of [-1,1]) bar(rib,0x857868,sign*1.88,1.37,0,.26,2.74,.94);
+    }
+  }
+  // Copper rail and a stranded ore cart, a signal bell, a drying line of nets.
+  for (const z of [-42.7,-41.3]) mesh(-10,6,z-.055,z+.055,F+.06,F+.14,M.iron);
+  for (let x=-9;x<6;x+=1.2) mesh(x,x+.19,-43.12,-40.88,F,F+.065,M.wood);
+  addFurnishing(B.walls,B.floors,CASTLE.x-3,CASTLE.x-1,CASTLE.z-43.62,CASTLE.z-42.54,F,F+1.52);
+  const cart=frame(-2,F,-43.06);
+  for (const x of [-.62,.62]) for (const z of [-.46,.46]) hoop(cart,0x282929,x,.36,z,.31);
+  for (const y of [.77,1.08,1.39]) bar(cart,0x7b5235,0,y,0,2.11,.28,1.11);
+  for (let i=-2;i<=2;i++) drum(cart,0x598f81,i*.36,1.56,0,.2,.19*(3-i%2));
+  const bell=frame(43.76,F,12,Math.PI/2);
+  bar(bell,0x503423,0,4.09,0,.16,1.78,.15);
+  for (const [y,r] of [[3.1,.42],[2.82,.57],[2.54,.71],[2.33,.93]]) drum(bell,0xb57a34,0,y,0,r,.3);
+  drum(bell,0x413930,0,2,0,.15,.62);
+  const net=frame(-9,F,51.54);
+  for (let i=-6;i<=6;i++) bar(net,0x85613e,i*.32,2.4,0,.041,2.8,.04);
+  for (let i=0;i<=7;i++) bar(net,0x85613e,0,1.07+i*.39,0,4,.046,.04);
+  for (const x of [-1.7,-.52,.52,1.7]) drum(net,0xb08346,x,.96,0,.13,.26);
 
   // ── The Fungal Grotto — glowing caps, still pools, uneven rock ────────────
   for (let i = 0; i < 26; i++) {
-    const gx = -64 + Math.random() * 54, gz = -58 + Math.random() * 22;
-    const s = 0.5 + Math.random() * 1.1;
+    const gx = -64 + random() * 54, gz = -58 + random() * 22;
+    if (gx < -58 && Math.abs(gz+53)<4 || gx > -14 && Math.abs(gz+42)<3) continue;
+    const s = 0.5 + random() * 1.1;
     const stalk = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.13, s * 0.18, s * 1.3, 5), M.dark);
     stalk.position.set(CASTLE.x + gx, F + s * 0.65, CASTLE.z + gz);
     B.group.add(stalk);
@@ -201,24 +280,47 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
     B.group.add(pool);
   }
   for (let i = 0; i < 14; i++) {
-    const rx = -64 + Math.random() * 54, rz = -58 + Math.random() * 24;
-    const s = 0.8 + Math.random() * 1.8;
+    const rx = -64 + random() * 54, rz = -58 + random() * 24;
+    if (rx < -56 && Math.abs(rz+53)<5 || rx > -16 && Math.abs(rz+42)<5) continue;
+    const s = 0.8 + random() * 1.8;
     const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), M.rock);
     rock.position.set(CASTLE.x + rx, F + s * 0.4, CASTLE.z + rz);
-    rock.rotation.set(Math.random(), Math.random(), Math.random());
+    rock.rotation.set(random(), random(), random());
     B.group.add(rock);
   }
+
+  // The watch shaft is cut into a seam of exposed rock. Shelves of
+  // luminous fungi lead the eye up the west wall without hiding the ladder.
+  for (const z of [-59,-56,-50,-47,-39]) {
+    const g = frame(-67.9,F,z,Math.PI/2);
+    for (let i=0;i<5;i++) {
+      const reach = .5+((i*7+z+60)%4)*.24;
+      bar(g,i%2 ? 0x504d46 : 0x605e55,0,.9+1.86*i,0,2.76,1.92,reach*2);
+      if (i===4) continue;
+      drum(g,0x40766b,0,1.51+1.86*i,reach,.51,.17);
+      drum(g,M.fungus,0,1.62+1.86*i,reach,.46,.06);
+    }
+  }
+  const watch = frame(-67.65,F,-53,Math.PI/2);
+  for (const s of [-1,1]) {
+    bar(watch,0x50402e,s*.46,6.51,0,.16,6.58,.18);
+    bar(watch,0x453928,s*1.44,4.92,-.03,.24,9.84,.38);
+  }
+  for (let i=0;i<16;i++) bar(watch,0xa27c46,0,3.47+i*.39,0,.91,.1,.14);
+  for (const y of [3.21,7.72,9.17]) bar(watch,0x745233,0,y,0,3.24,.25,.39);
+  bar(watch,0x24211e,0,9.33,.37,2.55,.1,1.55);
 
   // ── The Collapsed Gallery — broken pillars, rubble, a cave-in ────────────
   for (const [px, h] of [[10, 6], [22, 3], [34, 8], [46, 2.5]]) {
     solid(px - 1.2, px + 1.2, -50, -47.6, F, F + h, M.pillar, true);
   }
   for (let i = 0; i < 22; i++) {
-    const rx = 6 + Math.random() * 48, rz = -60 + Math.random() * 24;
-    const s = 0.7 + Math.random() * 2.2;
+    const rx = 6 + random() * 48, rz = -60 + random() * 24;
+    if (rx < 14 && Math.abs(rz+42)<5 || Math.abs(rx-38)<6 && rz < -50 || Math.abs(rx-17)<4) continue;
+    const s = 0.7 + random() * 2.2;
     const rub = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), M.pillar);
     rub.position.set(CASTLE.x + rx, F + s * 0.35, CASTLE.z + rz);
-    rub.rotation.set(Math.random(), Math.random(), Math.random());
+    rub.rotation.set(random(), random(), random());
     B.group.add(rub);
   }
   // The cave-in — heaving the middle aside opens the Deep Road, the tunnel
@@ -262,6 +364,10 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   });
 
   // ── The Forge — banked coals, work left half-finished ───────────────────
+  for (const [x0,x1,z0,z1,height] of [
+    [55.4,59.2,-6.4,-3,1.25], [60,63,-2,1,1.2], [8,20,44,48,1.05],
+    [46,51,28,31,1.05], [23,25.4,57,59,1],
+  ]) addFurnishing(B.walls,B.floors,CASTLE.x+x0,CASTLE.x+x1,CASTLE.z+z0,CASTLE.z+z1,F,F+height);
   mesh(62, 67, -14, -8, F, F + 2.4, M.dark);                       // hearth
   mesh(63, 66, -13.2, -8.8, F + 2.4, F + 3, M.ember);              // coals
   mesh(64, 65.4, -14, -8, F + 3, F + 9, M.dark);                   // flue
@@ -269,7 +375,9 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   mesh(55.4, 59.2, -6.4, -3, F + 0.9, F + 1.25, M.iron);           // anvil
   mesh(56.4, 58.2, -5.2, -4.2, F + 1.25, F + 1.35, M.iron);        // half-made blade
   mesh(60, 63, -2, 1, F, F + 1.1, M.wood);                         // quench trough
-  mesh(60.2, 62.8, -1.8, 0.8, F + 1.05, F + 1.1, M.water);
+  mesh(60.2,62.8,-1.8,.8,F+1.1,F+1.13,M.water);
+  for (const z of [-1.8,.8]) mesh(60,63,z-.09,z+.09,F,F+1.19,M.iron);
+  for (const x of [60.11,62.89]) mesh(x-.11,x+.11,-2,1,F+1.08,F+1.21,M.wood);
   mesh(50, 54, -18, -17.4, F + 1.6, F + 3.4, M.wood);              // tool rack
   for (const tx of [50.6, 51.6, 52.6, 53.4]) {
     mesh(tx - 0.09, tx + 0.09, -17.8, -17.6, F + 1.9, F + 3.1, M.iron);
@@ -337,27 +445,27 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   for (let i = 0; i < 6; i++) mesh(58.4, 59.4, 20.4 + i * 0.6, 20.6 + i * 0.6, F + 0.7 * i, F + 0.7 * i + 0.14, M.wood);
 
   // ── The Sump — black water between pillars ───────────────────────────────
-  mesh(-66, -16, 36, 60, F + 0.42, F + 0.5, M.water);
+  const sumpWater = poolWater(0x15394a,9);
+  mesh(-66,-16,36,60,F+.42,F+.5,sumpWater);
   for (const px of [-58, -44, -30, -20]) for (const pz of [42, 54]) {
     solid(px - 1, px + 1, pz - 1, pz + 1, F, C_ROOM, M.pillar, true);
   }
   for (let i = 0; i < 10; i++) {
-    const rx = -64 + Math.random() * 46, rz = 37 + Math.random() * 22;
-    const s = 0.6 + Math.random() * 1.2;
+    const rx = -64 + random() * 46, rz = 37 + random() * 22;
+    if (Math.abs(rz-49)<4) continue;
+    const s = 0.6 + random() * 1.2;
     const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), M.dark);
     rock.position.set(CASTLE.x + rx, F + s * 0.3, CASTLE.z + rz);
     B.group.add(rock);
   }
 
-  // ── Torches along the routes so the halls read as tended ─────────────────
-  for (const [tx, tz] of [
-    [-46, 16], [-46, -10], [-30, 12], [-26, -6], [-26, 20], [26, -6], [26, 20],
-    [0, -24], [0, 24], [-20, -30], [16, -30], [12, 30], [-24, 30], [34, -7], [34, 23],
-    [-10, -40], [30, -46], [46, -12], [54, 26], [16, 50], [-30, 40],
-  ]) {
-    mesh(tx - 0.1, tx + 0.1, tz - 0.1, tz + 0.1, F + 1.7, F + 2.7, M.iron);
-    mesh(tx - 0.17, tx + 0.17, tz - 0.17, tz + 0.17, F + 2.7, F + 3.15, M.flame);
-  }
+  // Lamps flank openings rather than hanging in the middle of the path.
+  for (const [x,z] of [[-29,10.68],[-26,-6],[-26,20],[26,-11],[26,19],[0,-24],[0,24],
+    [-18.56,-30],[14.55,-30],[10.5,30],[-25.5,30],[34,-9.45],[34,20.58],[-10,-45],
+    [30,-46],[46,-12],[54,26],[16,50],[-30,40],[64,3.3],[-65,-55.6],[51.7,48],[-66,45.4],
+    [-5,-40.63],[45.93,16.8],[-12,48.65]]) torch(x,F,z);
+  torch(-43.1,-6,15.52);
+  torch(-45,-18,-15.54);
 
   // ═══ Lore + a cache ══════════════════════════════════════════════════════
   const say = (x, z, label, text, ms = 9000) => interact.register({
@@ -366,6 +474,12 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
     cb: () => { audio.sfx.bell(); toast(text, ms); },
   });
 
+  say(-2,-42, 'Examine the ore cart',
+    'A watchman’s bootprint cuts across the copper dust. Green spores lead west, towards the old ladder up to the rampart.');
+  say(44.2,12, 'Ring the shift bell',
+    'One note rolls north to the Forge. A chain rattles in reply. South, the blue book on the Archive wall trembles.');
+  say(-9,51, 'Inspect the net',
+    'A brass tag is knotted in the mesh. “Check the overflow wheel at the west end of the Sump before climbing to the Cistern.”');
   say(-27, 12.6, '📜 Read the wall-scratching',
     'Scratched beside the stair — "They went up to be Wardens. We stayed down to be the reason there was anything to ward. Mind the pillars; mind the water; feed the fire."');
   say(20, 46, '🍲 Look over the table',
@@ -378,7 +492,7 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
   interact.register({
     x: CASTLE.x + 24, z: CASTLE.z + 58, r: 3,
     label: '🎁 Open the strongbox',
-    when: () => playerPosition.y < -14 && !load('deep:loot', false),
+    when: () => playerPosition.y < -25 && !load('deep:loot', false),
     cb: () => {
       save('deep:loot', true);
       shells.add(45, 'the Deepwardens’ strongbox');
@@ -397,22 +511,33 @@ export function createDeepHalls(scene, { interact, audio, shells, playerPosition
     scene.add(l);
     lights.push(l);
   };
-  addLight(0xFFA040, 1.7, 60, -14, F + 9, 0);      // Underhall west
-  addLight(0xFFA040, 1.7, 60, 14, F + 9, 0);       // Underhall east
-  addLight(0xFF7A20, 2.0, 34, 63, F + 4, -11);     // Forge
-  addLight(0xFFB868, 1.5, 34, 6, F + 5, 52);       // Warden's Rest
-  addLight(0xFFC890, 1.3, 30, 49, F + 4, 30);      // Archive
-  addLight(0x5FE8C0, 1.3, 44, -34, F + 6, -46);    // Fungal Grotto
-  addLight(0x6A90B8, 0.9, 40, -40, F + 6, 48);     // Sump
+  addLight(0xFFA040, 160, 60, -14, F + 9, 0);      // Underhall west
+  addLight(0xFFA040, 160, 60, 14, F + 9, 0);       // Underhall east
+  addLight(0xFF7A20, 74, 34, 63, F + 4, -11);     // Forge
+  addLight(0xFFB868, 68, 34, 6, F + 5, 52);       // Warden's Rest
+  addLight(0xFFC890, 60, 30, 49, F + 4, 30);      // Archive
+  addLight(0x5FE8C0, 108, 44, -34, F + 6, -46);    // Fungal Grotto
+  addLight(0x6A90B8, 106, 40, -40, F + 6, 48);     // Sump
 
+  for (const [x,z,c] of [[-2,-42,0x67daa9],[45,12,0xffaf5d],[-9,50,0x7acccc],
+    [-64,-53,0x5fe8c0],[54,46,0xffb870],[64,1,0xff864a],[-64,48,0x68ced7],
+    [18,-44,0xe9bd8c],[-42,13,0xffba71],[0,0,0xf4bb73]]) {
+    addLight(c,52,23,x,F+3.65,z);
+  }
+  const shadows = [[14,F,46,17,9],[48.5,F,29.5,8,6],[57,F,-5,6,6]];
+  for (const x of [-21,-7,7,21]) for (const z of [-16,0,16]) shadows.push([x,F,z,8,8]);
+  contactShadows(B.group,CASTLE,shadows);
   B.register(150);
 
-  bakeScenery(B.group, m => !m.matrixAutoUpdate && m !== roadMesh);
-  function update() {
+  bakeStonework(B.group,[M.rock,M.dark,M.floor,M.pillar],roadMesh);
+  bakeFixtures(B.group,[M.ember,M.flame,M.fungus]);
+  bakeScenery(B.group, m => m !== roadMesh);
+  function update(nowSec = 0, reducedMotion = false) {
     const deep = playerPosition.y < 2 &&
       Math.hypot(playerPosition.x - CASTLE.x, playerPosition.z - CASTLE.z) < 170;
     B.group.visible = deep;
     const lit = deep && playerPosition.y < -12;
+    if (lit && !reducedMotion) sumpWater.normalMap.offset.set(nowSec*.007,nowSec*.005);
     for (const l of lights) if (l.visible !== lit) l.visible = lit;
   }
 

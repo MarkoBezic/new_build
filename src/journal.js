@@ -3,6 +3,7 @@ import { menus, registerPanel } from './menus.js';
 import { save, load } from './persistence.js';
 import { progress } from './progress.js';
 import { TABLETS } from './tablets.js';
+import { PASSAGES, passageOpen, SLUICE_KEY } from './castle-passages.js';
 import { LETTERS } from './castle.js';
 import { CATCHES } from './fishing.js';
 import { HATS, ownedHats } from './hats.js';
@@ -71,6 +72,13 @@ export function createJournal({ tasks, treasure, getEventSummary = () => '' }) {
     }
     h += `<p>${TABLETS.length - progress.count('tablets')} fragments remain to discover.</p>`;
     if (progress.get('crown')) h += `<div style="color:#FFD75A">👑 You wear the Warden's Crown.</div>`;
+    const routes = PASSAGES.filter(passageOpen).map(r => r.name+' · '+r.lower.room+' ↔ '+r.upper.room);
+    if (load(SLUICE_KEY, false)) routes.push('Pump room · Cistern ↔ Cell Block');
+    if (routes.length || load('castle:undercroft', false)) {
+      h += head(`Secret ways of Northkeep — ${routes.length} / ${PASSAGES.length+1}`);
+      h += '<p>Amber seals open from below. Green seals work both ways.</p>';
+      h += routes.map(line => `<div style="margin-bottom:6px">◆ ${line}</div>`).join('');
+    }
     h += head(`Royal Letters of Northkeep — ${progress.count('letters')} / ${LETTERS.length}`);
     for (const l of LETTERS) {
       h += progress.has('letters', l.id)

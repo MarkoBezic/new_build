@@ -29,7 +29,7 @@ export function createInteract(playerPosition, { isMobile } = {}) {
   }
 
   window.addEventListener('keydown', e => {
-    if (e.code !== 'KeyE' || isOnBoat()) return;
+    if (e.code !== 'KeyE' || e.repeat || isOnBoat()) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     trigger();

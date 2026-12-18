@@ -1,6 +1,9 @@
+import { bakeFixtures, bakeStonework, contactShadows, detailing, poolWater } from './stonework.js';
+import { furnishKeep } from './keep-detail.js';
+import { SLUICE_KEY } from './castle-passages.js';
 import { bakeScenery } from './scenery.js';
 import * as THREE from 'three';
-import { addStructure } from './collision.js';
+import { addStructure, addFurnishing } from './collision.js';
 import { toast, ceremony } from './hud.js';
 import { save, load } from './persistence.js';
 import { grantHat, wearHat } from './hats.js';
@@ -30,7 +33,7 @@ const T_ROOF = 23.4;                     // tower roof deck
 const PAD_Y = 36.2;                      // spiral launch pad
 
 export const LETTERS = [
-  { id: 'l1', x: CX + 2,  z: CZ - 6,  title: 'The Feast Unfinished',
+  { id: 'l1', x: CX + .15, z: CZ - 6,  title: 'The Feast Unfinished',
     text: 'Set for forty, touched by none. The King rose mid-toast, they say, when the light in the east wood woke. "The Wardens kept their word," he said, and set down his cup. — steward’s note' },
   { id: 'l2', x: CX + 8,  z: CZ + 7,  title: 'The Order of Flames',
     text: 'When the court would open the deep vault, the flames were woken in the old order: WIND first, that carries; then EMBER, that warms; then TIDE, that keeps; and STONE last, that remembers. Mind the order — the braziers forget nothing.' },
@@ -49,8 +52,9 @@ const BRAZIERS = [
 ];
 
 export function createCastle(scene, { interact, audio, shells, progress, teleport }) {
-  const group = new THREE.Group();
-  scene.add(group);
+  const keep = new THREE.Group(), undercroft = new THREE.Group();
+  let group = keep;
+  scene.add(keep,undercroft);
 
   const M = {
     stone:  new THREE.MeshLambertMaterial({ color: 0xB8B4A8, flatShading: true }),
@@ -82,9 +86,19 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     group.add(m);
     return m;
   }
+  function barrier(x0,x1,z0,z1,y0,y1) {
+    const box = {x0:CX+x0, x1:CX+x1, z0:CZ+z0, z1:CZ+z1, y0, y1};
+    walls.push(box);
+    return box;
+  }
   function solid(x0, x1, z0, z1, y0, y1, mat = M.stone, shadow = false) {
-    walls.push({ x0: CX + x0, x1: CX + x1, z0: CZ + z0, z1: CZ + z1, y0, y1 });
+    barrier(x0,x1,z0,z1,y0,y1);
     return mesh(x0, x1, z0, z1, y0, y1, mat, shadow);
+  }
+  // A solid furnishing needs a walkable top too, or a jumping player can
+  // fall inside its collision box and get stuck.
+  function furnishing(x0,x1,z0,z1,y0,top) {
+    addFurnishing(walls,floors,CX+x0,CX+x1,CZ+z0,CZ+z1,y0,top);
   }
   function cameraCeiling(x0, x1, z0, z1, y0, y1, mat, shadow = true) {
     cameraSolids.push({ x0: CX + x0, x1: CX + x1, z0: CZ + z0, z1: CZ + z1, y0, y1 });
@@ -96,11 +110,11 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   }
   function stair(x0, x1, z0, z1, axis, h0, h1, mat = M.dark) {
     ramps.push({ x0: CX + x0, x1: CX + x1, z0: CZ + z0, z1: CZ + z1, axis, h0, h1 });
-    const N = 10;
+    const N = Math.max(10, Math.ceil(Math.abs(h1-h0)/.28));
     for (let i = 0; i < N; i++) {
       const t0 = i / N, t1 = (i + 1) / N;
-      const h = h0 + (h1 - h0) * t1;
-      const lo = Math.min(h0 + (h1 - h0) * t0, h) - 0.3;
+      const h = h0 + (h1 - h0) * (t0+t1)/2;
+      const lo = h - Math.abs(h1-h0)/N - .15;
       if (axis === 'x') mesh(x0 + (x1 - x0) * t0, x0 + (x1 - x0) * t1, z0, z1, lo, h, mat);
       else              mesh(x0, x1, z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1, lo, h, mat);
     }
@@ -368,6 +382,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     mesh(lx - 0.15, lx + 0.15, lz - 0.15, lz + 0.15, 6, 7.2, M.iron);
     interact.register({
       x: CX + lx, z: CZ + lz, r: 3.2,
+      when: () => onFloor(CASTLE.yard),
       label: () => bridgeDown ? '🏰 Raise the drawbridge' : '🏰 Lower the drawbridge',
       cb: () => setBridge(!bridgeDown),
     });
@@ -477,9 +492,10 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   // cellar partition + dungeon bars
   solid(-1.2, -0.6, K.z0 + 1, -8.5, CASTLE.yard, F_HALL, M.stone);
   solid(-1.2, -0.6, -3.5, K.z1 - 1, CASTLE.yard, F_HALL, M.stone);
-  for (let bz = -8.2; bz < -3.8; bz += 0.6) {
-    mesh(-1.0, -0.8, bz - 0.07, bz + 0.07, 6, 8.6, M.iron);
-  }
+  // Split bars frame a real opening from the west cellar to the east racks.
+  for (const bz of [-8.25,-7.7,-7.15,-4.85,-4.3,-3.75])
+    solid(-1,-.8,bz-.07,bz+.07,6,8.8,M.iron);
+  solid(-1.2,-.6,-8.5,-3.5,8.8,9.8,M.dark);
 
   // balcony off the solar (south face) — deck reaches back through the
   // doorway band so the threshold has a floor
@@ -488,14 +504,21 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   solid(-4, -3.6, 11, 14.5, F_BED, F_BED + 1.1, M.dark);
   solid(3.6, 4, 11, 14.5, F_BED, F_BED + 1.1, M.dark);
 
+  furnishKeep(group, CASTLE);
+
   // ═══ Furnishings ═══════════════════════════════════════════════════════════
   // Great hall (x −9..17): banquet table, benches, carpet, hearth, chandeliers
+  furnishing(-1,7,-9,5,F_HALL,F_HALL+1.05);
+  furnishing(-14,-11,5,6.6,F_HALL,F_HALL+1);
+  furnishing(7,9.5,6.4,7.6,F_THRONE,F_THRONE+1.1);
+  furnishing(-11,-5,-13,-9,F_BED,F_BED+1.15);
+  furnishing(12.95,15.05,19.95,22.05,CASTLE.yard,CASTLE.yard+1);
+  for (const x of [7,11,15,-6,-12]) barrier(x-1.84,x+1.84,8.88,10,6,8.6);
   mesh(-1, 7, -9, 5, F_HALL + 0.85, F_HALL + 1.05, M.wood, true);
   for (const tz of [-8, -2, 4]) mesh(0, 6, tz - 0.2, tz + 0.2, F_HALL, F_HALL + 0.88, M.wood);
   for (const bx of [-2.4, 8.4]) mesh(bx - 0.5, bx + 0.5, -9, 5, F_HALL + 0.4, F_HALL + 0.58, M.plank);
   mesh(-1.8, 1.8, 5.5, 9.9, F_HALL + 0.01, F_HALL + 0.03, M.red);
-  mesh(4, 10, K.z0 + 1, K.z0 + 2.4, F_HALL, F_HALL + 3.2, M.dark);         // hearth
-  mesh(5, 9, K.z0 + 1.5, K.z0 + 2.1, F_HALL + 0.3, F_HALL + 1.4, M.flame);
+  barrier(4.1,9.9,-14,-12.48,10,12.75);
   for (const cz of [-7, 1]) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.1, 6, 16), M.wood);
     ring.rotation.x = Math.PI / 2;
@@ -508,8 +531,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     }
   }
   // kitchen (x −17..−9)
-  mesh(K.x0 + 1, K.x0 + 2.4, -6, -2, F_HALL, F_HALL + 2.8, M.dark);
-  mesh(K.x0 + 1.4, K.x0 + 2.1, -5, -3, F_HALL + 0.3, F_HALL + 1.2, M.flame);
+  barrier(-17,-15.46,-5.87,-2.13,10,12.75);
   mesh(-14, -11, 5, 6.6, F_HALL + 0.8, F_HALL + 1.0, M.plank);
   for (const [bx, bz] of [[-16, 8], [-14.8, 8.6], [-15.6, 7]]) {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 8), M.wood);
@@ -518,6 +540,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   }
   // cellar
   for (const [bx, bz] of [[-14, -11], [-12.6, -11.4], [-13.4, -9.8], [4, -11], [6, -10.6], [10, 6]]) {
+    furnishing(bx-.56,bx+.56,bz-.56,bz+.56,CASTLE.yard,CASTLE.yard+1.4);
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.4, 8), M.wood);
     b.position.set(CX + bx, CASTLE.yard + 0.7, CZ + bz);
     group.add(b);
@@ -528,8 +551,8 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   mesh(-0.9, 0.9, K.z0 + 2.8, K.z0 + 3.7, F_THRONE + 0.5, F_THRONE + 1.3, M.gold);
   mesh(-1.4, 1.4, K.z0 + 5, 3.6, F_THRONE + 0.01, F_THRONE + 0.03, M.red);
   // library (z 4..11)
-  for (const sx of [-15, -10, -4, 3, 9]) {
-    mesh(sx, sx + 2.8, 9.4, 10.4, F_THRONE, F_THRONE + 3.6, M.wood);
+  for (const sx of [-15, -4, 3, 9]) {
+    solid(sx, sx + 2.8, 9.4, 10, F_THRONE, F_THRONE + 3.6, M.wood);
   }
   mesh(7, 9.5, 6.4, 7.6, F_THRONE + 0.9, F_THRONE + 1.1, M.plank);          // lectern
   // royal chamber (z −15..−3): canopy bed, rug; solar (z −3..11): table
@@ -555,6 +578,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     const wellR = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1, 8), M.roof);
     wellR.position.set(CX + 14, CASTLE.yard + 2.6, CZ + 21);
     group.add(wellR);
+    for (const x of [13.12,14.88]) mesh(x-.11,x+.11,20.89,21.11,6.68,8.24,M.wood);
     // Rope down the well — a shortcut that only exists once you have found the
     // Undercroft the long way, so the discovery still has to be earned
     for (const [ry, y0, y1] of [[0, CASTLE.yard + 0.4, CASTLE.yard + 2.4]]) {
@@ -562,20 +586,20 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
       rope.position.set(CX + 14, (y0 + y1) / 2, CZ + 21 + ry);
       group.add(rope);
     }
-    const ropeBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 5), M.wood);
-    ropeBottom.position.set(CX + 14, CASTLE.yard - 8, CZ + 21);
+    const ropeBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 9.4, 6), M.wood);
+    ropeBottom.position.set(CX + 14, -.7, CZ + 21);
     group.add(ropeBottom);
     interact.register({
       x: CX + 14, z: CZ + 21, r: 3.2,
       label: '🪣 Climb down the well rope',
-      when: () => _underSeen && _lastPlayerY > 3,
-      cb: () => { audio.sfx.grind(); teleport?.(CX + 14, CZ + 23.5, UD.f); },
+      when: () => _underSeen && onFloor(CASTLE.yard),
+      cb: () => { audio.sfx.grind(); teleport?.(CX + 16, CZ + 21, UD.f, -Math.PI/2); },
     });
     interact.register({
-      x: CX + 14, z: CZ + 23.5, r: 3.2,
+      x: CX + 14, z: CZ + 21, r: 3.2,
       label: '🪢 Climb the well rope back up',
-      when: () => _lastPlayerY < 0 && _lastPlayerY > -14,
-      cb: () => { audio.sfx.grind(); teleport?.(CX + 14, CZ + 24.5, CASTLE.yard); },
+      when: () => onFloor(UD.f),
+      cb: () => { audio.sfx.grind(); teleport?.(CX + 14, CZ + 23.6, CASTLE.yard, Math.PI); },
     });
     mesh(-1.5, 1.5, 17, 30.5, CASTLE.yard + 0.01, CASTLE.yard + 0.03, M.dark);
     for (const bx of [-5.5, 5.5]) {
@@ -625,7 +649,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     interact.register({
       x: CX + b.dx, z: CZ + b.dz, r: 2.8,
       label: () => `🔥 Light the ${b.label} brazier`,
-      when: () => !vaultDone() && playerAbove(F_THRONE - 1) && !flame.visible,
+      when: () => !vaultDone() && onFloor(F_THRONE) && !flame.visible,
       cb: () => {
         if (b.id === seqIdx) {
           flame.visible = true;
@@ -656,7 +680,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   interact.register({
     x: CX, z: CZ - 19, r: 3,
     label: '👑 Open the royal coffer',
-    when: () => vaultDone() && !load('castle:loot', false) && playerAbove(F_THRONE - 1),
+    when: () => vaultDone() && !load('castle:loot', false) && onFloor(F_THRONE),
     cb: () => {
       save('castle:loot', true);
       shells.add(60, 'the royal vault');
@@ -669,13 +693,15 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
 
   // ═══ Royal letters
   for (const L of LETTERS) {
-    const ly = L.id === 'l3' ? F_BED + 0.9 : L.id === 'l2' ? F_THRONE + 1.15 : L.id === 'l4' ? CASTLE.yard + 0.8 : F_HALL + 1.08;
+    const storey = {l1:F_HALL, l2:F_THRONE, l3:F_BED, l4:CASTLE.yard}[L.id];
+    const ly = L.id === 'l3' ? F_BED + 1.19 : L.id === 'l2' ? F_THRONE + 1.15 : L.id === 'l4' ? CASTLE.yard + 0.8 : F_HALL + 1.08;
     const desk = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.65),
       new THREE.MeshLambertMaterial({ color: 0xEDE3C8 }));
     desk.position.set(L.x, ly, L.z);
     group.add(desk);
     interact.register({
       x: L.x, z: L.z, r: 2.8,
+      when: () => onFloor(storey),
       label: () => progress.has('letters', L.id) ? `Re-read "${L.title}"` : '📜 Read the royal letter',
       cb: () => {
         audio.sfx.plink();
@@ -735,6 +761,21 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   // passage now reads correctly as an opening into darkness, with the
   // Undercroft's own torches and lights visible glowing beyond.
 
+  // Keep entrance geometry with the yard. Cull all covered rooms upstairs.
+  group = undercroft;
+  const {frame, bar, drum, hoop, arch, torch, standard, glow} = detailing(group,CASTLE);
+  // Arches spring from the pillar capitals. The clear centre aisle points
+  // towards the crypt, and a blue standard marks the way to the cistern.
+  for (const z of [-20,-8]) {
+    for (const x of [-22,-14,-6]) arch(x,.38,z,6.6,3.08,0,1.04);
+  }
+  for (const x of [-26,-18,-10,-2]) arch(x,.12,-14,10.8,3.34,Math.PI/2,1.12);
+  for (const x of [-29,-21,-13,-5,3]) standard(x,.84,-25.81,0,0x30585c);
+  for (const x of [8.34,14.24]) arch(x,-2.85,-12,4,2,Math.PI/2,1.05);
+  for (const z of [2.25,8.3]) arch(22,-2.6,z,6,2.9,0,1.1);
+  arch(-10,-2.5,-1.7,6,2.8,0,1.16);
+
+  arch(-32,-1.8,14,3,1.45,Math.PI/2);
   // ── Grand Vault — 40×24, ten-metre ceiling, two ranks of great pillars ────
   uwall(-32.6, 8.6, -26.6, -26);                           // north
   uwall(-32.6, -27, -2, -1.4);                             // south (gaps: shaft, corridor)
@@ -763,10 +804,24 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   uwall(14, 19, 2, 2.6);
   uwall(25, 32.6, 2, 2.6);
   for (const sz of [-16, -11, -6, -1]) {                   // sarcophagi
-    mesh(29, 31.5, sz - 1, sz + 1, UD.f, UD.f + 1.1, M.stone);
-    mesh(15, 17.5, sz - 1, sz + 1, UD.f, UD.f + 1.1, M.stone);
+    for (const x of [16.25,30.25]) {
+      furnishing(x-1.25,x+1.25,sz-.86,sz+.86,UD.f,UD.f+1.26);
+      mesh(x-1.25,x+1.25,sz-.86,sz+.86,UD.f,UD.f+1.1,M.stone);
+      const g = frame(x,UD.f,sz);
+      bar(g,0x756f66,0,.14,0,2.87,.28,1.97);
+      bar(g,0xcac1ac,0,1.16,0,2.71,.21,1.91);
+      bar(g,0x988359,0,1.28,0,.86,.06,.86,Math.PI/4);
+      for (const i of [-1,1]) drum(g,glow,i*.91,1.39,0,.077,.26);
+    }
   }
-  mesh(21.5, 24.5, -9.5, -6.5, UD.f, UD.f + 0.9, M.stone); // central bier
+  furnishing(21.5,24.5,-9.5,-6.5,UD.f,UD.f+1.12);
+  mesh(21.5,24.5,-9.5,-6.5,UD.f,UD.f+.9,M.stone);
+  const bier = frame(23,UD.f,-8);
+  bar(bier,0x555453,0,1,0,3.31,.24,3.31);
+  bar(bier,0x784a2a,0,1.49,0,1.85,.74,1.1);
+  for (const x of [-.64,.64]) bar(bier,0xc49447,x,1.49,0,.13,.78,1.15);
+  bar(bier,0xdda958,0,1.49,.57,.28,.31,.07);
+  for (const x of [18,23,28]) standard(x,.26,-17.82,0,0x3e3e5b);
   // corridor south to the Cistern
   uwall(18.4, 19, 2, 8);
   uwall(25, 25.6, 2, 8);
@@ -774,13 +829,46 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   // ── Flooded Cistern — pillared, knee-deep, echoing ────────────────────────
   uwall(7.4, 19, 8, 8.6);
   uwall(25, 32.6, 8, 8.6);
-  uwall(7.4, 8, 8, 30);
+  uwall(7.4, 8, 8, 12.4);
+  uwall(7.4, 8, 15.6, 30);
+  solid(7.4,8,12.4,15.6,-2,4,M.dark);
   uwall(32, 32.6, 8, 30);
   uwall(7.4, 32.6, 30, 30.6);
   for (const px of [14, 26]) for (const pz of [14, 24]) {
     solid(px - 0.8, px + 0.8, pz - 0.8, pz + 0.8, UD.f, UD.c, M.stone, true);
   }
-  mesh(8, 32, 8.6, 30, UD.f + 0.38, UD.f + 0.45, M.water); // standing water
+  for (const x of [14,26]) arch(x,.1,19,8.7,3.36,Math.PI/2,1.1);
+  for (const z of [14,24]) arch(20,.1,z,10.7,3.36,0,1.1);
+  for (const x of [14,26]) for (const z of [14,24]) {
+    mesh(x-.93,x+.93,z-.93,z+.93,-5.81,-5.22,M.dark);
+    mesh(x-1.12,x+1.12,z-1.12,z+1.12,-.5,.06,M.floor);
+  }
+  const shaft = frame(14,UD.c,21);
+  drum(shaft,0x867c6b,0,-.14,0,1.58,.33);
+  drum(shaft,0x272621,0,-.33,0,1.22,.07);
+  drum(shaft,0x9b6537,0,-8.85,0,.36,.65);
+  drum(shaft,0x282729,0,-8.58,0,.38,.08);
+  const water = poolWater(0x246278,4);
+  mesh(8,32,8.6,30,UD.f+.38,UD.f+.45,water);
+  // Copper downpipes stain the waterline. The overflow seal is framed by
+  // two narrow outlets, so it's recognisable from the opposite shore.
+  for (const x of [10,17,25,30]) {
+    const g = frame(x,UD.f,29.48,Math.PI);
+    drum(g,0x496d5f,0,4.92,0,.33,9.84);
+    for (const y of [1.1,3.4,8.46]) drum(g,0x9c7342,0,y,0,.41,.16);
+  }
+  arch(21,-2.88,29.8,2.6,1.3);
+  for (const z of [11,18,27]) {
+    const g = frame(31.86,UD.f,z,-Math.PI/2);
+    bar(g,0x242c2a,0,1.6,0,2.54,2.48,.3);
+    arch(31.69,-3.23,z,2.54,1.19,Math.PI/2);
+    for (let i=-3;i<=3;i++) bar(g,0x4e6359,i*.33,1.63,.21,.087,2.56,.1);
+  }
+  for (const x of [14,26]) for (const z of [14,24]) {
+    const g = frame(x,UD.f,z);
+    bar(g,0x48695a,0,.94,0,1.67,.37,1.67);
+    bar(g,0x6e806f,0,1.2,0,1.65,.22,1.65);
+  } // standing water
 
   // ── Cell Block — corridor with barred cells either side, and the Deep Door ─
   // The north wall is split around the stair shaft (x −27.6..−22.4): it used
@@ -794,7 +882,9 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   uwall(-32.6, -32, 4, 12.5);
   uwall(-32.6, -32, 15.5, 24);
   solid(-32.6, -32, 12.5, 15.5, UD.f + 4.2, UD.c, M.dark);   // lintel over the door
-  uwall(-6.6, -6, 4, 24);                                  // east
+  uwall(-6.6, -6, 4, 12.4);
+  uwall(-6.6, -6, 15.6, 24);
+  solid(-6.6,-6,12.4,15.6,-2,4,M.dark);
   uwall(-32.6, -6, 24, 24.6);                              // south
   // North-row west partition removed: it sat inside the stair shaft and its
   // top poked above the carved trench floor, clipping feet on the east side
@@ -803,10 +893,15 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   for (const px of [-24, -16]) {                           // south-row partitions
     uwall(px, px + 0.6, 16, 24);
   }
-  for (let bx = -31; bx < -7; bx += 1.1) {                 // bars along the corridor
-    if ((bx > -24.8 && bx < -22.8) || (bx > -16.8 && bx < -14.8)) continue;  // cell doors
-    mesh(bx - 0.06, bx + 0.06, 11.7, 11.85, UD.f, UD.f + 3, M.iron);
-    mesh(bx - 0.06, bx + 0.06, 16.15, 16.3, UD.f, UD.f + 3, M.iron);
+  // Keep the corridor from the vault and each cell door clear.
+  for (const z of [11.78,16.22]) {
+    for (const [left,right] of [[-32,-29.6],[-27,-21.4],[-18.6,-13.1],[-10,-6.6]]) {
+      if (z < 14 && left === -10) continue;
+      barrier(left,right,z-.075,z+.075,UD.f,-2.2);
+      for (let bx=left+.18; bx<right; bx+=.64) mesh(bx-.052,bx+.052,z-.07,z+.07,UD.f,-2.2,M.iron);
+      solid(left,right,z-.12,z+.12,-2.4,-2.16,M.iron);
+      solid(left,right,z-.09,z+.09,-5.86,-5.68,M.iron);
+    }
   }
   // The Deep Door — sealed iron. Knocking opens it onto the Deep Halls
   // (deephalls.js builds everything beyond this plane).
@@ -821,18 +916,73 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   uwall(-13.6, -13, -2, 4);
   uwall(-7, -6.4, -2, 4);
 
-  // ── torch dressing throughout ─────────────────────────────────────────────
-  for (const [tx, tz] of [[-26, -14], [-10, -14], [-2, -14], [-18, -14],
-    [11, -12], [23, -18.2], [16, 2.2], [28, 2.2], [20, 9], [-19.7, 14], [-25, -1.6]]) {
-    mesh(tx - 0.1, tx + 0.1, tz - 0.1, tz + 0.1, UD.f + 1.6, UD.f + 2.5, M.iron);
-    mesh(tx - 0.16, tx + 0.16, tz - 0.16, tz + 0.16, UD.f + 2.5, UD.f + 2.9, M.flame);
+  // A maintenance passage. Enter from the cistern and lift the grate from
+  // its dry side. Animation and collision move together, including on reload.
+  uwall(-6,7.4,8.4,9);
+  uwall(-6,7.4,19,19.6);
+  cameraCeiling(-6,7.4,9,19,-.65,-.15,M.stone);
+  for (const x of [-6.35,7.7]) arch(x,-2,14,3.2,1.4,Math.PI/2,1.15);
+  barrier(-4.6,-1.4,9,10.06,UD.f,-.8);
+  barrier(1.49,5.8,17.9,19,UD.f,-.8);
+  const pump = frame(-3,UD.f,9.45);
+  for (const s of [-1,1]) {
+    bar(pump,0x62452a,s*1.32,2.6,0,.34,5.2,.5);
+    bar(pump,0x363434,s*1.12,3.34,.12,.074,3.46,.08);
+    bar(pump,0x766e61,s*1.12,1.04,.12,.67,1.18,.58);
   }
+  bar(pump,0x936c3a,0,4.67,.07,3.46,.34,.66);
+  hoop(pump,0xc79350,0,1.95,.45,1.13);
+  for (let i=0;i<4;i++) bar(pump,0xb57d43,0,1.95,.44,.11,2.35,.1,i*Math.PI/4);
+  bar(pump,glow,0,1.95,.53,.36,.36,.12,Math.PI/4);
+  for (const i of [0,1,2]) {
+    const pipe = frame(2+i*1.65,UD.f,18.38);
+    drum(pipe,0x49726a,0,2.73,0,.39,5.42);
+    for (const y of [.5,2.4,4.69]) drum(pipe,0x9f7743,0,y,0,.48,.18);
+  }
+  const grate = new THREE.Group();
+  grate.position.set(CX-6.32,UD.f,CZ+14);
+  group.add(grate);
+  function grateBar(z,y,w,h) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(.18,h,w),M.iron);
+    m.position.set(0,y,z);
+    grate.add(m);
+  }
+  for (let i=-4;i<=4;i++) grateBar(i*.36,2,.11,4);
+  for (const y of [.24,2,3.76]) grateBar(0,y,3.2,.17);
+  bakeScenery(grate);
+  let sluiceOpen = !!load(SLUICE_KEY,false);
+  const grateBox = barrier(-6.43,-6.21,12.4,15.6,UD.f,-2);
+  function setGrate(height) {
+    grate.position.y = grateBox.y0 = height;
+    grateBox.y1 = height+4;
+  }
+  if (sluiceOpen) setGrate(-2);
+  interact.register({
+    x:CX-3,z:CZ+10.3,r:2.6,label:'Turn the pump wheel · Open the Cell Block',
+    when:() => !sluiceOpen && onFloor(UD.f),
+    cb:() => {
+      sluiceOpen = true;
+      save(SLUICE_KEY,true);
+      audio.sfx.grind();
+      toast('The grate rises. You can now walk between the Cell Block and the Cistern.',4800);
+    },
+  });
+  interact.register({
+    x:CX-6.4,z:CZ+14,r:2.3,label:'Inspect the grate',
+    when:() => !sluiceOpen && onFloor(UD.f),
+    cb:() => toast('The chain runs to a brass wheel inside the pump room. Find the low arch in the west wall of the Cistern.',5200),
+  });
+
+  // Move floating torches out of the walking line and anchor their bases.
+  for (const [x,z] of [[-26,-18.6],[-18,-18.6],[-10,-18.6],[-2,-18.6],
+    [-26,-9.4],[-18,-9.4],[-10,-9.4],[-2,-9.4],[11,-13.52],[23,-17.5],
+    [18.2,1.42],[25.9,1.44],[18,9.2],[-18.5,12.24],[-22.2,-2.68],[4.6,9.9]]) torch(x,UD.f,z);
 
   // ── lore + loot ───────────────────────────────────────────────────────────
   interact.register({
     x: CX - 25, z: CZ - 3.5, r: 3.5,
     label: '📜 Read the mason\'s mark',
-    when: () => _lastPlayerY < 2,
+    when: () => onFloor(UD.f),
     cb: () => {
       audio.sfx.bell();
       toast('The Undercroft — "We built deeper than we ever told the King. Stone remembers what courts forget. Do not knock on the western door."', 8000);
@@ -841,7 +991,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   interact.register({
     x: CX + 23, z: CZ - 8, r: 3,
     label: '⚰️ Open the deep coffer',
-    when: () => _lastPlayerY < 0 && !load('castle:deeploot', false),
+    when: () => onFloor(UD.f) && !load('castle:deeploot', false),
     cb: () => {
       save('castle:deeploot', true);
       shells.add(30, 'the deep coffer');
@@ -852,7 +1002,7 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
   interact.register({
     x: CX - 32, z: CZ + 14, r: 3.5,
     label: '🚪 Knock on the Deep Door',
-    when: () => _lastPlayerY < 0 && !deepOpen,
+    when: () => onFloor(UD.f) && !deepOpen,
     cb: () => {
       deepOpen = true;
       save('castle:deepdoor', true);
@@ -875,17 +1025,29 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     lights.push(l);
     return l;
   }
-  const hearthL = addLight(0xFF7A20, 1.9, 30, 7, F_HALL + 2, K.z0 + 3);
-  addLight(0xFFB050, 1.6, 28, 0, F_THRONE + 4, -6);
-  addLight(0xFFC080, 1.2, 22, -6, F_BED + 3, -9);
-  addLight(0xFF8030, 1.3, 26, 14, CASTLE.yard + 2.4, 21);
-  addLight(0xFFD75A, 1.5, 16, 0, F_THRONE + 2.5, -18.5);
-  addLight(0xFF8A30, 1.7, 38, -12, UD.f + 7, -14);   // Undercroft: grand vault
-  addLight(0xFFB868, 1.2, 26, 23, UD.f + 5, -8);     // crypt
-  addLight(0x5A88C8, 1.1, 28, 20, UD.f + 5, 19);     // cistern (cold water light)
+  const hearthL = addLight(0xFF7A20, 48, 30, 7, F_HALL + 2, K.z0 + 3);
+  addLight(0xffb756,28,18,4,14.9,-5);
+  addLight(0xffb756,26,18,4,14.9,2);
+  addLight(0xff9b4c,23,14,-14,11.9,-4);
+  addLight(0xffac56,18,13,-8,8,-6);
+  addLight(0xffb668,17,13,11,8,2);
+  addLight(0xffb460,23,14,-6,20.8,7);
+  addLight(0xFFB050, 56, 28, 0, F_THRONE + 4, -6);
+  addLight(0xFFC080, 42, 22, -6, F_BED + 3, -9);
+  addLight(0xFF8030, 22, 26, 14, CASTLE.yard + 2.4, 21);
+  addLight(0xFFD75A, 28, 16, 0, F_THRONE + 2.5, -18.5);
+  addLight(0xFF8A30, 88, 38, -12, UD.f + 7, -14);   // Undercroft: grand vault
+  addLight(0xFFB868, 56, 26, 23, UD.f + 5, -8);     // crypt
+  addLight(0x5A99D8, 102, 28, 20, UD.f + 5, 19);     // cistern (cold water light)
 
-  function playerAbove(y) { return _lastPlayerY > y; }
-  let _lastPlayerY = 0;
+  for (const [x,z] of [[-26,-10],[-5,-10],[-24,14],[11,-12],[-2,11],[23,-15]])
+    addLight(0xffa451,32,18,x,-2.9,z);
+  addLight(0x65ddcc,38,15,11,-2.6,15);
+  addLight(0x72ddea,45,19,29,-3,18);
+  addLight(0x76dbdb,32,15,22,-2.4,27);
+
+  function onFloor(y) { return Math.abs(_lastPlayerY-y-1.5) < 1.25; }
+  let _lastPlayerY = Infinity;
   let _underSeen = !!load('castle:undercroft', false);   // unlocks the well rope
 
   // ═══ Register with the shared collision engine. The basement volumes let
@@ -904,11 +1066,25 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     { x0: CX - 31, x1: CX - 19, z0: CZ + 8,  z1: CZ + 22, top: 0.5 },
   ] });
 
-  bakeScenery(group, m => !m.matrixAutoUpdate && m !== deepDoorMesh && m !== vaultWallMesh);
+  const shadows = [[23,-6,-8,6,6]];
+  for (const x of [-26,-18,-10,-2]) for (const z of [-20,-8]) shadows.push([x,-6,z,5,5]);
+  for (const x of [16.25,30.25]) for (const z of [-16,-11,-6,-1]) shadows.push([x,-6,z,5.6,4]);
+  contactShadows(undercroft,CASTLE,shadows);
+  contactShadows(keep,CASTLE,[[3,10,-2,14,22],[-8,26,-11,10,7],[14,6,21,4,4],
+    [-12.5,10,5.8,5,3.6],[-10,6,-8,4,3],[8,18,7,5,3.3]]);
+  for (const layer of [keep,undercroft]) {
+    bakeStonework(layer,[M.stone,M.dark,M.floor],vaultWallMesh);
+    bakeFixtures(layer,[M.glass,M.flame,M.gold]);
+    bakeScenery(layer,m=>m.parent!==grate && m.parent!==bridge && m!==deepDoorMesh && m!==vaultWallMesh);
+  }
 
-  function update(dt, nowSec, playerPos) {
+  function update(dt, nowSec, playerPos, reducedMotion = false) {
     _lastPlayerY = playerPos.y;
-    if (!_underSeen && playerPos.y < 0 && playerPos.y > -14 &&
+    if (sluiceOpen && grate.position.y < -2) setGrate(Math.min(-2,grate.position.y+dt*3.5));
+    keep.visible = playerPos.y > -15;
+    undercroft.visible = playerPos.y < 7 && playerPos.y > -15;
+    if (undercroft.visible && !reducedMotion) water.normalMap.offset.set(nowSec*.017,nowSec*.009);
+    if (teleport && !_underSeen && playerPos.y < 0 && playerPos.y > -14 &&
         Math.hypot(playerPos.x - CX, playerPos.z - CZ) < 60) {
       _underSeen = true;
       save('castle:undercroft', true);
@@ -923,8 +1099,8 @@ export function createCastle(scene, { interact, audio, shells, progress, telepor
     // Below −14 the player is in the Deep Halls, which light themselves —
     // switching these off keeps the active light count bounded down there
     const near = Math.hypot(playerPos.x - CX, playerPos.z - CZ) < 150 && playerPos.y > -14;
-    for (const l of lights) l.visible = near;
-    if (near) hearthL.intensity = 1.7 + Math.sin(nowSec * 7.1) * 0.25 + Math.sin(nowSec * 13.7) * 0.12;
+    for (const l of lights) l.visible = near && (l.position.y < 3 ? playerPos.y < 5 : playerPos.y > 0);
+    if (near) hearthL.intensity = 48 + Math.sin(nowSec * 7.1)*3 + Math.sin(nowSec * 13.7)*1.6;
   }
 
   return { update, CASTLE };

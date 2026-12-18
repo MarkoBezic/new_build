@@ -28,6 +28,13 @@ export function addStructure({ x, z, r, walls = [], floors = [], ramps = [], bas
   return s;
 }
 
+// A jump onto low furniture must also land when the player overlaps just
+// the edge. Use the same footprint here as in hitsWall to avoid trapping feet.
+export function addFurnishing(walls,floors,x0,x1,z0,z1,y0,top) {
+  walls.push({x0,x1,z0,z1,y0,y1:top});
+  floors.push({x0:x0-BODY_R,x1:x1+BODY_R,z0:z0-BODY_R,z1:z1+BODY_R,top});
+}
+
 // cameraSolids are boxes used only by the camera (e.g. basement ceilings).
 // They do not change player movement or introduce extra walkable floors.
 

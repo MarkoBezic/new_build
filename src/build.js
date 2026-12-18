@@ -19,7 +19,7 @@ export function makeBuilder(scene, origin) {
   const group = new THREE.Group();
   scene.add(group);
 
-  const walls = [], floors = [], ramps = [], basements = [];
+  const walls = [], floors = [], ramps = [], basements = [], cameraSolids = [];
 
   function mesh(x0, x1, z0, z1, y0, y1, mat, shadow = false) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
@@ -48,10 +48,11 @@ export function makeBuilder(scene, origin) {
   // Steps rise along `axis` from h0 at the low-coordinate end to h1 at the high
   function stair(x0, x1, z0, z1, axis, h0, h1, mat, steps = 12) {
     ramps.push({ x0: OX + x0, x1: OX + x1, z0: OZ + z0, z1: OZ + z1, axis, h0, h1 });
+    steps = Math.max(steps,Math.ceil(Math.abs(h1-h0)/.28));
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps;
-      const hi = h0 + (h1 - h0) * t1;
-      const lo = Math.min(h0 + (h1 - h0) * t0, hi) - 0.35;
+      const hi = h0 + (h1 - h0) * (t0+t1)/2;
+      const lo = hi - Math.abs(h1-h0)/steps - .15;
       if (axis === 'x') mesh(x0 + (x1 - x0) * t0, x0 + (x1 - x0) * t1, z0, z1, lo, hi, mat);
       else              mesh(x0, x1, z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1, lo, hi, mat);
     }
@@ -61,7 +62,12 @@ export function makeBuilder(scene, origin) {
     basements.push({ x0: OX + x0, x1: OX + x1, z0: OZ + z0, z1: OZ + z1, top });
   }
 
-  const register = r => addStructure({ x: OX, z: OZ, r, walls, floors, ramps, basements });
+  function ceiling(x0,x1,z0,z1,y0,y1,mat) {
+    cameraSolids.push({ x0:OX+x0, x1:OX+x1, z0:OZ+z0, z1:OZ+z1, y0, y1 });
+    return mesh(x0,x1,z0,z1,y0,y1,mat,true);
+  }
 
-  return { group, mesh, solid, deck, stair, basement, register, walls, floors, ramps };
+  const register = r => addStructure({ x: OX, z: OZ, r, walls, floors, ramps, basements, cameraSolids });
+
+  return { group, mesh, solid, deck, stair, basement, ceiling, register, walls, floors, ramps };
 }

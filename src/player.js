@@ -465,8 +465,9 @@ function createDesktopPlayer(scene, camera, canvas) {
 
   // `y` is optional — underground destinations (ley stones, well ropes) must
   // set it explicitly, since floorY only knows the surface heightmap
-  function teleport(x, z, y) {
+  function teleport(x, z, y, facing) {
     chaseCamera.reset();
+    if (facing !== undefined) { yaw = facing; pitch = .16; }
     playerY = y ?? floorY(x, z);
     if (thirdPerson) {
       avatar.position.set(x, playerY, z);
@@ -771,11 +772,14 @@ function createMobilePlayer(scene, camera, canvas) {
     return { x: playerX, z: playerZ, ry: yaw };
   }
 
-  function teleport(x, z, y) {
+  function teleport(x, z, y, facing) {
     chaseCamera.reset();
+    if (facing !== undefined) { yaw = facing; pitch = .16; }
     playerX = x;
     playerZ = z;
     playerY = y ?? floorY(x, z);
+    airTime = 0;
+    _gliding = false;
     vy = 0;
   }
 
